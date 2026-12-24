@@ -116,10 +116,11 @@ tkt comment <id> "<msg>"            Add a comment to a ticket
 tkt comment <id> --body-file file.md Add shell-safe multiline comments
 tkt depends <id> --on <ids>         Declare ticket dependencies
 tkt tier <id> <tier>                Set ticket tier (critical|standard|low)
+tkt edit <id> [--title] [--description-file file.md]  Correct a TODO ticket (architect)
 tkt update <id> [--type <label>] [--attention <N>]  Update ticket type or attention level
 tkt context readall/add/update/delete  Manage project context entries
 tkt role create/list/delete         Manage custom roles
-tkt doc add/list/read/archive       Manage documents
+tkt doc add/update/list/read/archive  Manage documents
 tkt doc add <slug> --body/--stdin/--file  Create a document non-interactively
 tkt search <query>                  Substring search across ticket titles and descriptions
 tkt log <id> --tokens N             Record token/tool/duration usage against a ticket

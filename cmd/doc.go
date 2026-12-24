@@ -36,6 +36,13 @@ var docAddCmd = &cobra.Command{
 	RunE:  runDocAdd,
 }
 
+var docUpdateCmd = &cobra.Command{
+	Use:   "update <id|slug>",
+	Short: "Replace the content of a document",
+	Args:  cobra.ExactArgs(1),
+	RunE:  runDocUpdate,
+}
+
 var docReadCmd = &cobra.Command{
 	Use:   "read <id|slug>",
 	Short: "Print a document to stdout",
@@ -58,7 +65,11 @@ func init() {
 	docAddCmd.MarkFlagsMutuallyExclusive("body", "stdin")
 	docAddCmd.MarkFlagsMutuallyExclusive("body", "file")
 	docAddCmd.MarkFlagsMutuallyExclusive("stdin", "file")
-	docCmd.AddCommand(docListCmd, docAddCmd, docReadCmd, docArchiveCmd)
+	docUpdateCmd.Flags().String("body", "", "new document content")
+	docUpdateCmd.Flags().Bool("stdin", false, "read document content from stdin")
+	docUpdateCmd.Flags().String("file", "", "read document content from file at path")
+	docUpdateCmd.MarkFlagsMutuallyExclusive("body", "stdin", "file")
+	docCmd.AddCommand(docListCmd, docAddCmd, docUpdateCmd, docReadCmd, docArchiveCmd)
 	rootCmd.AddCommand(docCmd)
 }
 
@@ -205,6 +216,56 @@ func runDocAdd(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Fprintf(cmd.OutOrStdout(), "created docs/%s\n", filename)
+	return nil
+}
+
+func runDocUpdate(cmd *cobra.Command, args []string) error {
+	root, err := requireRoot()
+	if err != nil {
+		return err
+	}
+
+	database, err := db.Open(root)
+	if err != nil {
+		return fmt.Errorf("doc update: open db: %w", err)
+	}
+	defer database.Close()
+
+	sess, err := resolveSession(root, database)
+	if err != nil {
+		if errors.Is(err, session.ErrNoSession) {
+			return errors.New(msgNoSession)
+		}
+		if errors.Is(err, session.ErrExpiredSession) {
+			return errors.New(msgExpiredSession)
+		}
+		return fmt.Errorf("doc update: load session: %w", err)
+	}
+	if err := requireArchitect(sess, "doc update"); err != nil {
+		return err
+	}
+
+	content, err := readBodyFlags(cmd, "doc update")
+	if err != nil {
+		return err
+	}
+	if content == "" {
+		return errors.New("doc update: provide non-empty text with --body, --stdin or --file")
+	}
+
+	path, err := docs.ResolveDoc(root, args[0])
+	if err != nil {
+		return fmt.Errorf("doc update: %w", err)
+	}
+	name := filepath.Base(path)
+	if filepath.Dir(path) == docs.DocsArchivedDir(root) {
+		return fmt.Errorf("doc update: %s is archived", name)
+	}
+	if err := docs.Replace(path, content); err != nil {
+		return fmt.Errorf("doc update: %w", err)
+	}
+
+	fmt.Fprintf(cmd.OutOrStdout(), "updated docs/%s\n", name)
 	return nil
 }
 

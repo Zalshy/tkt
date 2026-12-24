@@ -15,6 +15,7 @@ Per-command documentation with all flags, defaults, and behaviour notes.
 | [comment.md](comment.md) | `tkt comment` | Add a comment to a ticket without changing state |
 | [depends.md](depends.md) | `tkt depends` | Add or remove ticket dependencies |
 | [tier.md](tier.md) | `tkt tier` | Set the tier of a ticket |
+| [edit.md](edit.md) | `tkt edit` | Correct the title or description of a TODO ticket |
 | [update.md](update.md) | `tkt update` | Update ticket metadata (type, attention) |
 | [log.md](log.md) | `tkt log` | Record token/tool usage against a ticket |
 | [man.md](man.md) | `tkt man` | Built-in manual pages embedded in the binary; start with `tkt man minimal` |

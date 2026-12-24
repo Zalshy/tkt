@@ -2,6 +2,7 @@ package docs
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ func DocsArchivedDir(root string) string { return filepath.Join(root, ".tkt", "d
 var numPrefixRe = regexp.MustCompile(`^(\d+)-`)
 var metaLineRe = regexp.MustCompile(`^\*\*(\w[\w ]+):\*\*\s*(.+)$`)
 var titleLineRe = regexp.MustCompile(`^#\s+\d+\s+—\s+(.+)$`)
+var headerRe = regexp.MustCompile(`^#\s+\d+\s+—[^\n]*\n+\*\*Type:\*\*[^\n]*\n\*\*Date:\*\*[^\n]*\n\*\*By:\*\*[^\n]*\n+---\n`)
 var slugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // NextDocID scans DocsDir(root) for *.md files (non-recursive) and returns the
@@ -269,4 +271,33 @@ func ResolveDoc(root, query string) (string, error) {
 		}
 		return "", fmt.Errorf("ambiguous: %q matches %s", query, strings.Join(names, ", "))
 	}
+}
+
+// Replace atomically replaces the content of the document at path with text.
+// The old template header is kept unless text starts with a title line.
+func Replace(path, text string) error {
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("Replace: %w", err)
+	}
+	first, _, _ := strings.Cut(text, "\n")
+	if header := headerRe.FindString(string(old)); header != "" && !titleLineRe.MatchString(first) {
+		text = header + "\n" + text
+	}
+
+	// CreateTemp gives mode 0600; the name has no .md suffix, so listings skip it.
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".update-*")
+	if err != nil {
+		return fmt.Errorf("Replace: %w", err)
+	}
+	defer os.Remove(tmp.Name())
+
+	_, err = tmp.WriteString(text)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return fmt.Errorf("Replace: %w", err)
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return fmt.Errorf("Replace: %w", err)
+	}
+	return nil
 }
