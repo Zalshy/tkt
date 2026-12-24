@@ -14,7 +14,7 @@ tkt start <id>
 - Creates the session `impl-<id>` with role implementer, or makes it active again. A session of that name with another role is refused.
 - A `TODO` ticket moves to `IN_PROGRESS`, or to `PLANNING` if its tier is `critical`. The move is logged as made by `impl-<id>`, so you can approve its plan.
 - A `PLANNING` or `IN_PROGRESS` ticket stays where it is and the prompt is printed again, so another agent can take over. Other states are refused.
-- Stdout holds only the prompt: at most three lines with the commands to read the ticket and the project context. For `PLANNING` it asks for a plan only.
+- Stdout holds only the prompt: at most three lines with one command, [`tkt brief`](brief.md), to read the ticket and the project rules. For `PLANNING` it asks for a plan only.
 - Warnings go to stderr and never block: open dependencies, and files shared with another ticket.
 - It never touches git and runs no project commands.
 

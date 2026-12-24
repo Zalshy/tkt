@@ -2559,7 +2559,7 @@ func TestBrief(t *testing.T) {
 		{arch, []string{"advance", "1", "--note", "approved"}, ""},
 		{impl, []string{"advance", "1", "--note", "built"}, ""},
 		{arch, []string{"advance", "1", "--to", "IN_PROGRESS", "--note", "No newline."}, ""},
-		{impl, []string{"brief", "1"}, head + "## Plan\n\nPrint it.\n\n" + comments + arch + ", sent back: No newline.\n\n" + rules},
+		{impl, []string{"brief", "1"}, head + "## Plan\n\nPrint it.\n\n" + arch + ", approved: approved\n\n" + comments + arch + ", sent back: No newline.\n\n" + rules},
 	} {
 		stdout, stderr, code := run(t, dir, append([]string{"--session", step.as}, step.args...)...)
 		if code != 0 || step.want != "" && stdout != step.want {

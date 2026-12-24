@@ -59,7 +59,7 @@ func runBrief(cmd *cobra.Command, args []string) error {
 }
 
 func brief(t *models.Ticket, entries []models.LogEntry, rules []models.Context) string {
-	var plan, approved string
+	var plan, approved, approval string
 	var comments []string
 	for _, e := range entries {
 		switch {
@@ -74,6 +74,7 @@ func brief(t *models.Ticket, entries []models.LogEntry, rules []models.Context) 
 			}
 		case e.Kind == "transition" && *e.FromState == models.StatusPlanning && *e.ToState == models.StatusInProgress:
 			approved = plan
+			approval = e.SessionName + ", approved: " + e.Body
 		case e.Kind == "transition" && *e.FromState == models.StatusDone && *e.ToState == models.StatusInProgress:
 			comments = append(comments, e.SessionName+", sent back: "+e.Body)
 		}
@@ -91,7 +92,9 @@ func brief(t *models.Ticket, entries []models.LogEntry, rules []models.Context) 
 	if t.Status == models.StatusPlanning {
 		add("## Plan, not approved yet", plan)
 	} else {
-		add("## Plan", approved)
+		if approved != "" {
+			add("## Plan", approved+"\n\n"+approval)
+		}
 	}
 	add("## Comments", strings.Join(comments, "\n\n"))
 
