@@ -16,6 +16,7 @@ Critical rules:
 - Use `tkt advance --dry-run` or `--explain` to preflight transitions without writing status or log rows.
 - Use `--json` on `list`, `show`, `batch`, and `stats` for machine-readable output.
 - Use `tkt stats --window 24h` or `--window 7d` for relative activity windows.
+- `TODO` advances straight to `IN_PROGRESS`; only `critical` tickets need `PLANNING` first.
 - `PLANNING -> IN_PROGRESS` requires a submitted plan and an architect-effective session different from the plan submitter.
 - `DONE -> VERIFIED` requires an architect-effective session different from the submitter.
 - Use `--force` only to record an explicit violation.

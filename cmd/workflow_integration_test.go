@@ -76,7 +76,7 @@ func TestWorkflowIntegration_MajorLifecycle(t *testing.T) {
 		t.Fatalf("comment output mismatch: %q", out)
 	}
 
-	if out, err := runAdvanceInDir(t, dir, []string{"3"}, func() { advanceNote = "start guard planning" }); err != nil {
+	if out, err := runAdvanceInDir(t, dir, []string{"3"}, func() { advanceNote, advanceTo = "start guard planning", "PLANNING" }); err != nil {
 		t.Fatalf("guard TODO -> PLANNING: %v", err)
 	} else if !strings.Contains(out, "#3  TODO → PLANNING") {
 		t.Fatalf("guard planning output mismatch: %q", out)
@@ -90,7 +90,7 @@ func TestWorkflowIntegration_MajorLifecycle(t *testing.T) {
 	}
 	assertTicketStatus(t, dir, 3, "PLANNING")
 
-	if out, err := runAdvanceInDir(t, dir, []string{"2"}, func() { advanceNote = "start planning" }); err != nil {
+	if out, err := runAdvanceInDir(t, dir, []string{"2"}, func() { advanceNote, advanceTo = "start planning", "PLANNING" }); err != nil {
 		t.Fatalf("main TODO -> PLANNING: %v", err)
 	} else if !strings.Contains(out, "#2  TODO → PLANNING") {
 		t.Fatalf("main planning output mismatch: %q", out)

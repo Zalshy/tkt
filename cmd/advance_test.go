@@ -277,7 +277,7 @@ func TestAdvance_Success(t *testing.T) {
 		t.Fatalf("runAdvance: %v", err)
 	}
 
-	if want := fmt.Sprintf("#%s  TODO → PLANNING\n", id); out != want {
+	if want := fmt.Sprintf("#%s  TODO → IN_PROGRESS\n", id); out != want {
 		t.Errorf("output = %q, want %q", out, want)
 	}
 }
@@ -389,7 +389,7 @@ func TestAdvance_WithHashPrefix(t *testing.T) {
 	}
 
 	// Output should still show the numeric id without the hash.
-	wantTransition := fmt.Sprintf("#%s  TODO → PLANNING", id)
+	wantTransition := fmt.Sprintf("#%s  TODO → IN_PROGRESS", id)
 	if !strings.Contains(out, wantTransition) {
 		t.Errorf("expected %q in output, got: %q", wantTransition, out)
 	}
@@ -414,8 +414,8 @@ func TestAdvance_MultiID_AllSuccess(t *testing.T) {
 		t.Fatalf("runAdvance multi-ID: %v", err)
 	}
 
-	want1 := fmt.Sprintf("#%s  TODO → PLANNING", id1)
-	want2 := fmt.Sprintf("#%s  TODO → PLANNING", id2)
+	want1 := fmt.Sprintf("#%s  TODO → IN_PROGRESS", id1)
+	want2 := fmt.Sprintf("#%s  TODO → IN_PROGRESS", id2)
 	if !strings.Contains(out, want1) {
 		t.Errorf("expected %q in output, got: %q", want1, out)
 	}
@@ -448,7 +448,7 @@ func TestAdvance_MultiID_PartialFailure(t *testing.T) {
 		t.Errorf("expected empty sentinel error, got: %v", err)
 	}
 	// Good ticket should appear in stdout.
-	want1 := fmt.Sprintf("#%s  TODO → PLANNING", id1)
+	want1 := fmt.Sprintf("#%s  TODO → IN_PROGRESS", id1)
 	if !strings.Contains(out, want1) {
 		t.Errorf("expected %q (success) in output, got: %q", want1, out)
 	}

@@ -16,6 +16,7 @@ No flags beyond the global `--dir`.
 
 - `<tier>` is a positional argument; valid values are `critical`, `standard`, and `low`.
 - Tier affects scheduling priority in `tkt batch`: critical tickets surface first.
+- `critical` tickets need an approved plan: they cannot advance from `TODO` straight to `IN_PROGRESS`.
 - The default tier for new tickets is `standard` (set at creation with `tkt new --tier`).
 
 ## Examples

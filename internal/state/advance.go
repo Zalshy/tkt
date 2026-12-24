@@ -64,9 +64,9 @@ func preflight(ticketID string, to models.Status, actor *models.Session, db *sql
 	submitter := &models.Session{Name: submitterName}
 
 	if to == "" {
-		to, err = NextState(t.Status)
+		to, err = NextState(t.Status, t.Tier)
 		if err != nil {
-			return transitionPreflight{}, fmt.Errorf("state.Check: next state: %w", err)
+			return transitionPreflight{}, err
 		}
 	}
 
@@ -80,7 +80,7 @@ func preflight(ticketID string, to models.Status, actor *models.Session, db *sql
 	}
 
 	var warn *ForceWarning
-	if err := ValidateTransition(t.Status, to, actor, submitter, force); err != nil {
+	if err := ValidateTransition(t.Status, to, t.Tier, actor, submitter, force); err != nil {
 		if errors.As(err, &warn) {
 			result.Reason = warn.Message
 		} else {

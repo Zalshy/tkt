@@ -21,6 +21,7 @@ tkt plan <id> [flags]
 - `--body`, `--stdin`, and `--file` are mutually exclusive; providing more than one is an error.
 - When none of `--body`, `--stdin`, or `--file` is set, tkt opens `$EDITOR` — this will hang in non-interactive (agent) contexts.
 - Always use `--body` in scripts and agent workflows.
+- Only `critical` tickets need a plan; other tiers can skip `PLANNING`.
 - A plan can be revised while the ticket is in PLANNING state; once the ticket advances past PLANNING the plan is locked.
 - `PLANNING → IN_PROGRESS` will hard-error if no plan has been submitted.
 
