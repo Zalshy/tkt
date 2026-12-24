@@ -68,36 +68,42 @@ func TestPush(t *testing.T) {
 		name   string
 		change func(t *testing.T, dir string)
 		want   string // the hit; empty means the push passes
+		refs   []string
 	}{
 		{"clean", func(t *testing.T, dir string) {
 			commit(t, dir, "a.txt", "one\nzorblatt is another word\n", "add a")
-		}, ""},
+		}, "", nil},
 		{"key removed by a later commit", func(t *testing.T, dir string) {
 			commit(t, dir, "a.txt", "one\n"+key+"\n", "add a")
 			commit(t, dir, "a.txt", "one\n", "drop it")
-		}, "a.txt:2: key or token"},
+		}, "a.txt:2: key or token", nil},
 		{"private word in contents", func(t *testing.T, dir string) {
 			commit(t, dir, "a.txt", "see ZorBlat.\n", "add a")
-		}, "a.txt:1: private word"},
+		}, "a.txt:1: private word", nil},
 		{"private word in message", func(t *testing.T, dir string) {
 			commit(t, dir, "a.txt", "one\n", "add a\n\nfor "+word)
-		}, "message:3: private word"},
+		}, "message:3: private word", nil},
 		{"private word in author", func(t *testing.T, dir string) {
 			commit(t, dir, "a.txt", "one\n", "add a", "--author=Zorblat <z@example.invalid>")
-		}, "author:1: private word"},
+		}, "author:1: private word", nil},
 		{"private word in file name", func(t *testing.T, dir string) {
 			commit(t, dir, word+".txt", "one\n", "add a")
-		}, "(name withheld): file name: private word"},
+		}, "(name withheld): file name: private word", nil},
 		{"private word in binary file", func(t *testing.T, dir string) {
 			commit(t, dir, "a.bin", "\x00 "+word+" \x00", "add a")
-		}, "a.bin:1: private word"},
+		}, "a.bin:1: private word", nil},
 		{"private word in tag message", func(t *testing.T, dir string) {
 			commit(t, dir, "a.txt", "one\n", "add a")
 			must(t, dir, "tag", "-am", "for "+word, "v1")
-		}, "message:1: private word"},
+		}, "message:1: private word", nil},
 		{"database file", func(t *testing.T, dir string) {
 			commit(t, dir, "a.sqlite", "", "add a")
-		}, "file name: database file"},
+		}, "file name: database file", nil},
+		{"private word in branch name without a new commit", func(*testing.T, string) {},
+			"ref name: private word", []string{"main:refs/heads/" + word}},
+		{"private word in tag name", func(t *testing.T, dir string) {
+			must(t, dir, "tag", word)
+		}, "ref name: private word", []string{word}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -118,7 +124,7 @@ func TestPush(t *testing.T) {
 			must(t, dir, "push", "-q", "origin", "main")
 
 			tt.change(t, dir)
-			out, err := run(t, dir, "push", "--follow-tags", "origin", "main")
+			out, err := run(t, dir, append([]string{"push", "--follow-tags", "origin", "main"}, tt.refs...)...)
 			if tt.want == "" {
 				if err != nil {
 					t.Fatalf("push refused:\n%s", out)

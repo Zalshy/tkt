@@ -31,7 +31,7 @@ var listCmd = &cobra.Command{
 func init() {
 	listCmd.Flags().StringVar(&listStatus, "status", "", "filter by status (TODO, PLANNING, IN_PROGRESS, DONE, VERIFIED, CANCELED, ARCHIVED)")
 	listCmd.Flags().IntVar(&listLimit, "limit", 10, "maximum number of tickets to show")
-	listCmd.Flags().BoolVar(&listAll, "all", false, "show all tickets including CANCELED and soft-deleted")
+	listCmd.Flags().BoolVar(&listAll, "all", false, "show every ticket, including VERIFIED, ARCHIVED, CANCELED and soft-deleted")
 	listCmd.Flags().BoolVar(&listVerified, "verified", false, "include VERIFIED tickets")
 	listCmd.Flags().BoolVar(&listArchived, "archived", false, "include ARCHIVED tickets")
 	listCmd.Flags().StringVar(&listSort, "sort", "updated", "sort order: updated or id")
@@ -68,14 +68,17 @@ func runList(cmd *cobra.Command, args []string) error {
 	opts := ticket.ListOptions{
 		Limit:           listLimit,
 		All:             listAll,
-		IncludeVerified: listVerified,
-		IncludeArchived: listArchived,
+		IncludeVerified: listAll || listVerified,
+		IncludeArchived: listAll || listArchived,
+		ExcludeCanceled: !listAll && listStatus == "",
 		Sort:            listSort,
 		Ready:           listReady,
 	}
 	if listStatus != "" {
 		s := models.Status(listStatus)
 		opts.Status = &s
+		opts.IncludeVerified = s == models.StatusVerified
+		opts.IncludeArchived = s == models.StatusArchived
 	}
 
 	result, err := ticket.List(opts, database)
@@ -93,8 +96,8 @@ func runList(cmd *cobra.Command, args []string) error {
 			},
 			"filters": map[string]any{
 				"status":   listStatus,
-				"verified": listVerified,
-				"archived": listArchived,
+				"verified": opts.IncludeVerified,
+				"archived": opts.IncludeArchived,
 				"ready":    listReady,
 				"sort":     listSort,
 			},

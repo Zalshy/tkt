@@ -15,7 +15,7 @@ Critical rules:
 - Multiple agents in the same project dir share one `.tkt/session` file pointer and can race. Use `--session <id-or-name>` on any command to resolve your identity explicitly instead of relying on the file pointer.
 - Statuses are `TODO`, `PLANNING`, `IN_PROGRESS`, `DONE`, `VERIFIED`, `CANCELED`, `ARCHIVED`.
 - No status named `PLANNED`.
-- `tkt list` shows only 10 active non-verified tickets by default; use `tkt list --all` when auditing.
+- `tkt list` shows only 10 tickets by default and hides VERIFIED, CANCELED, and ARCHIVED ones; use `tkt list --all` when auditing.
 - `tkt plan` opens `$EDITOR` unless `--body`, `--stdin`, or `--file` is supplied.
 - Prefer file/stdin flags for multiline markdown: `new --description-file`, `comment --body-file`, `advance --note-file`, `plan --file`.
 - `tkt advance` requires a non-empty note for real transitions. Use `--note`, `--note-file`, or `--note-stdin`.

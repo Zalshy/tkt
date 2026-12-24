@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,6 +23,7 @@ func runListInDir(t *testing.T, dir string, setupFlags func()) (string, error) {
 	savedVerified := listVerified
 	savedSort := listSort
 	savedReady := listReady
+	savedJSON := listJSON
 	defer func() {
 		rootDir = savedRootDir
 		listStatus = savedStatus
@@ -29,6 +32,7 @@ func runListInDir(t *testing.T, dir string, setupFlags func()) (string, error) {
 		listVerified = savedVerified
 		listSort = savedSort
 		listReady = savedReady
+		listJSON = savedJSON
 		listCmd.SetOut(nil)
 	}()
 
@@ -39,6 +43,7 @@ func runListInDir(t *testing.T, dir string, setupFlags func()) (string, error) {
 	listVerified = false
 	listSort = "updated"
 	listReady = false
+	listJSON = false
 
 	if setupFlags != nil {
 		setupFlags()
@@ -232,5 +237,61 @@ func TestListReady_EmptyWhenAllBlocked(t *testing.T) {
 	}
 	if strings.Contains(out, "Ticket 1") || strings.Contains(out, "Ticket 2") {
 		t.Errorf("expected no tickets in output when all blocked, got: %q", out)
+	}
+}
+
+// TestList_Visibility verifies which statuses each flag combination shows and reports.
+func TestList_Visibility(t *testing.T) {
+	dir := t.TempDir()
+	if err := runInitInDir(t, dir); err != nil {
+		t.Fatalf("init: %v", err)
+	}
+	database, err := db.Open(dir)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer database.Close()
+	all := []string{"TODO", "VERIFIED", "ARCHIVED", "CANCELED"}
+	for _, status := range all {
+		if _, err := database.Exec(
+			`INSERT INTO tickets (title, description, status, created_by) VALUES (?, '', ?, 'test-session')`,
+			"is "+status, status,
+		); err != nil {
+			t.Fatalf("insert: %v", err)
+		}
+	}
+
+	for _, tt := range []struct {
+		status             string
+		all                bool
+		want               []string
+		verified, archived bool
+	}{
+		{"", false, []string{"TODO"}, false, false},
+		{"", true, all, true, true},
+		{"CANCELED", false, []string{"CANCELED"}, false, false},
+		{"CANCELED", true, []string{"CANCELED"}, false, false},
+		{"VERIFIED", true, []string{"VERIFIED"}, true, false},
+	} {
+		out, err := runListInDir(t, dir, func() {
+			listStatus, listAll, listJSON = tt.status, tt.all, true
+		})
+		if err != nil {
+			t.Fatalf("list: %v", err)
+		}
+		for _, status := range all {
+			if got := strings.Contains(out, "is "+status); got != slices.Contains(tt.want, status) {
+				t.Errorf("status=%q all=%v: %s shown = %v", tt.status, tt.all, status, got)
+			}
+		}
+		var payload struct {
+			Filters struct{ Verified, Archived bool }
+		}
+		if err := json.Unmarshal([]byte(out), &payload); err != nil {
+			t.Fatalf("json: %v", err)
+		}
+		if f := payload.Filters; f.Verified != tt.verified || f.Archived != tt.archived {
+			t.Errorf("status=%q all=%v: filters = %+v", tt.status, tt.all, f)
+		}
 	}
 }

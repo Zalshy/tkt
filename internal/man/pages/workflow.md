@@ -48,6 +48,8 @@ tkt context add "Merge" "Run the tests again before you merge." --for architect
 3. A different architect session approves it: `tkt advance <id> --note "approved"`.
 4. `tkt start <id>` prints the prompt to build it.
 
+Only an architect may lower a ticket from `critical` with `tkt tier`.
+
 ## Also
 
 Archive verified tickets with `tkt archive <id>`. Use `tkt batch` to find tickets that are ready.

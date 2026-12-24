@@ -65,7 +65,7 @@ tkt context add "Tests" "Run the tests that the ticket names."
 tkt context add "Merge" "Run the tests again before you merge." --for architect
 ```
 
-`tkt list --all` shows the board. `tkt man minimal` is the short guide for agents.
+`tkt list --all` shows every ticket. `tkt man minimal` is the short guide for agents.
 
 ## Roles
 
@@ -123,7 +123,7 @@ tkt plan <id> --body/--stdin/--file Supply plan non-interactively
 tkt comment <id> "<msg>"            Add a comment to a ticket
 tkt comment <id> --body-file file.md Add shell-safe multiline comments
 tkt depends <id> --on <ids>         Declare ticket dependencies
-tkt tier <id> <tier>                Set ticket tier (critical|standard|low)
+tkt tier <id> <tier>                Set ticket tier (critical|standard|low); only an architect lowers critical
 tkt edit <id> [--title] [--description-file file.md]  Correct a TODO ticket (architect)
 tkt update <id> [--type <label>] [--attention <N>]  Update ticket type or attention level
 tkt brief <id>                      Print all an agent has to read for a ticket
@@ -156,7 +156,7 @@ The ticket is the plan. Say which files to change, what to do, and which tests t
 
 ### Critical tickets
 
-A ticket of tier `critical` goes through `PLANNING` first. `tkt start` then asks the agent for a plan only. A different architect session approves it before any code is written.
+A ticket of tier `critical` goes through `PLANNING` first. `tkt start` then asks the agent for a plan only. A different architect session approves it before any code is written. Only an architect may lower a ticket from `critical`.
 
 ## Stats
 
@@ -186,7 +186,7 @@ After cloning, install the pre-push Git hook (one-time per clone):
 make install-hooks
 ```
 
-Before each push, the hook runs the leak guard and then all tests, end-to-end tests included. Put words that must never be published in `.git/private-words`, one per line.
+Before each push, the hook runs the leak guard and then all tests, end-to-end tests included. The leak guard checks what is being pushed, branch and tag names included. Put words that must never be published in `.git/private-words`, one per line.
 
 ## License
 

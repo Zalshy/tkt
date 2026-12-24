@@ -1246,7 +1246,7 @@ func TestE2E(t *testing.T) {
 		if _, _, code := run(t, dir, "depends", "3", "--on", "2"); code != 0 {
 			t.Fatal("depends 3 on 2 failed")
 		}
-		stdout, stderr, code := run(t, dir, "list", "--ready", "--all")
+		stdout, stderr, code := run(t, dir, "list", "--ready")
 		if code != 0 {
 			t.Fatalf("list --ready failed: stdout=%q stderr=%q", stdout, stderr)
 		}
@@ -1268,7 +1268,7 @@ func TestE2E(t *testing.T) {
 		setTicketState(t, dir, 2, "VERIFIED", time.Now().Add(-2*time.Hour))
 		setTicketState(t, dir, 3, "ARCHIVED", time.Now().Add(-time.Hour))
 
-		baseOut, _, _ := run(t, dir, "list", "--all")
+		baseOut, _, _ := run(t, dir, "list")
 		if strings.Contains(baseOut, "Verified ticket") || strings.Contains(baseOut, "Archived ticket") {
 			t.Fatalf("default list should hide verified/archived tickets: %q", baseOut)
 		}
@@ -1845,6 +1845,35 @@ func TestE2E(t *testing.T) {
 		}
 	})
 
+	t.Run("tier_lowering_needs_architect", func(t *testing.T) {
+		dir := t.TempDir()
+		initProject(t, dir)
+		createSession(t, dir, "architect")
+		_, arch := latestSession(t, dir)
+		createSession(t, dir, "implementer")
+		_, impl := latestSession(t, dir)
+		createTicket(t, dir, "Tier me")
+
+		for _, step := range []struct {
+			as, tier, refusal, want string
+		}{
+			{impl, "critical", "", "critical"},
+			{impl, "critical", "", "critical"},
+			{impl, "low", "needs an architect session", "critical"},
+			{impl, "standard", "needs an architect session", "critical"},
+			{arch, "standard", "", "standard"},
+			{impl, "low", "", "low"},
+		} {
+			_, stderr, code := run(t, dir, "--session", step.as, "tier", "1", step.tier)
+			if (code != 0) != (step.refusal != "") || !strings.Contains(stderr, step.refusal) {
+				t.Fatalf("tier %s as %s: code=%d stderr=%q", step.tier, step.as, code, stderr)
+			}
+			if tier := ticketTier(t, dir, 1); tier != step.want {
+				t.Fatalf("tier %s as %s: ticket tier = %q, want %q", step.tier, step.as, tier, step.want)
+			}
+		}
+	})
+
 	t.Run("archive_ticket_and_list_archived", func(t *testing.T) {
 		dir := t.TempDir()
 		initProject(t, dir)
@@ -1859,9 +1888,9 @@ func TestE2E(t *testing.T) {
 		if status := ticketStatus(t, dir, 1); status != "ARCHIVED" {
 			t.Fatalf("ticket status = %q, want ARCHIVED", status)
 		}
-		stdout, _, code = run(t, dir, "list", "--all")
+		stdout, _, code = run(t, dir, "list")
 		if code != 0 {
-			t.Fatalf("list --all failed")
+			t.Fatalf("list failed")
 		}
 		if strings.Contains(stdout, "Archive me") {
 			t.Fatalf("archived ticket should be hidden without --archived: %q", stdout)

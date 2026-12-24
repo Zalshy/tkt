@@ -254,27 +254,27 @@ func TestNew_AfterMultiple(t *testing.T) {
 	}
 }
 
-// TestNew_AfterNonExistent verifies that --after with a non-existent ticket ID
-// returns an error containing "ticket not found" and the orphan cleanup hint.
+// TestNew_AfterNonExistent verifies that one wrong --after number creates no ticket.
 func TestNew_AfterNonExistent(t *testing.T) {
 	dir := t.TempDir()
 	if err := runInitInDir(t, dir); err != nil {
 		t.Fatalf("init: %v", err)
 	}
 	seedSession(t, dir, "impl-after-0004")
-	// No tickets seeded — #99 does not exist.
+	seedTickets(t, dir, 1)
 
 	_, err := runNewInDir(t, dir, []string{"Orphan"}, func() {
-		newAfter = "99"
+		newAfter = "1,99"
 	})
-	if err == nil {
-		t.Fatal("expected error for non-existent dep, got nil")
+	if err == nil || !strings.HasSuffix(err.Error(), "ticket #99 not found") {
+		t.Fatalf("want only 'ticket #99 not found', got: %v", err)
 	}
-	if !strings.Contains(err.Error(), "ticket not found") {
-		t.Errorf("expected 'ticket not found' in error, got: %v", err)
+	out, err := runListInDir(t, dir, nil)
+	if err != nil {
+		t.Fatalf("list: %v", err)
 	}
-	if !strings.Contains(err.Error(), "tkt cancel") {
-		t.Errorf("expected orphan cleanup hint in error, got: %v", err)
+	if strings.Contains(out, "Orphan") {
+		t.Errorf("ticket was created:\n%s", out)
 	}
 }
 
