@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -2465,6 +2466,8 @@ func TestWholeFlow(t *testing.T) {
 	}{
 		{arch, []string{"new", "Standard work"}, 0, "#1"},
 		{arch, []string{"new", "Risky work", "--tier", "critical"}, 0, "#2"},
+		{arch, []string{"new", "Odd work", "--tier", "urgent"}, 1, "invalid tier"},
+		{arch, []string{"brief", "9"}, 1, "ticket 9 not found"},
 
 		{arch, []string{"edit", "1", "--description", "Files: cmd"}, 0, "#1 edited: description"},
 		{impl, []string{"edit", "1", "--title", "Mine"}, 1, "needs an architect session"},
@@ -2474,6 +2477,7 @@ func TestWholeFlow(t *testing.T) {
 		{arch, []string{"edit", "1", "--title", "Late"}, 1, "only TODO"},
 		{"impl-1", []string{"log", "1", "--model", "small-model", "--turns", "12", "--input", "9000", "--output", "1000"}, 0, "logged 10,000 tokens"},
 		{"impl-1", []string{"advance", "1", "--note", "built"}, 0, "#1  IN_PROGRESS → DONE"},
+		{"impl-1", []string{"log", "1", "--input", "-1"}, 1, "must not be negative"},
 		{impl, []string{"advance", "1", "--note", "fine"}, 1, "requires role 'architect'"},
 		{arch, []string{"advance", "1", "--note", "checked"}, 0, "#1  DONE → VERIFIED"},
 
@@ -2562,6 +2566,73 @@ func TestStartTwiceAtOnce(t *testing.T) {
 	}
 	if sessions != 1 || transitions != 1 {
 		t.Fatalf("sessions = %d, transitions = %d; want 1 and 1", sessions, transitions)
+	}
+}
+
+// TestTwoSessionsWriteAtOnce checks that two writing agents lose nothing and keep their names.
+func TestTwoSessionsWriteAtOnce(t *testing.T) {
+	const rounds = 5
+	dir := t.TempDir()
+	initProject(t, dir)
+	sessions := []string{"one", "two"}
+	for _, name := range sessions {
+		if _, stderr, code := run(t, dir, "session", "--role", "implementer", "--name", name); code != 0 {
+			t.Fatalf("session %s: %s", name, stderr)
+		}
+	}
+
+	var wg sync.WaitGroup
+	for _, name := range sessions {
+		wg.Go(func() {
+			tkt := func(args ...string) string {
+				stdout, stderr, code := run(t, dir, append([]string{"--session", name}, args...)...)
+				if code != 0 {
+					t.Errorf("%s: %v: exit %d, stderr %q", name, args, code, stderr)
+				}
+				return stdout
+			}
+			for range rounds {
+				var id int
+				if _, err := fmt.Sscanf(tkt("new", "Work of "+name), "Created #%d", &id); err != nil {
+					t.Errorf("%s: new: %v", name, err)
+					return
+				}
+				ticket := strconv.Itoa(id)
+				tkt("comment", ticket, "comment by "+name)
+				tkt("advance", ticket, "--note", "start by "+name)
+				tkt("log", ticket, "--tokens", "10", "--label", "usage by "+name)
+			}
+		})
+	}
+	wg.Wait()
+
+	db := openDB(t, dir)
+	defer db.Close()
+	for _, name := range sessions {
+		// Each count is of this session's own tickets with the entry under its own name.
+		for what, query := range map[string]string{
+			"comment": `SELECT COUNT(DISTINCT t.id) FROM tickets t JOIN ticket_log l ON l.ticket_id = t.id
+				WHERE t.title = 'Work of ' || ?1 AND l.session_name = ?1 AND l.body = 'comment by ' || ?1`,
+			"advance": `SELECT COUNT(DISTINCT t.id) FROM tickets t JOIN ticket_log l ON l.ticket_id = t.id
+				WHERE t.title = 'Work of ' || ?1 AND l.session_name = ?1 AND l.body = 'start by ' || ?1 AND t.status = 'IN_PROGRESS'`,
+			"log": `SELECT COUNT(DISTINCT t.id) FROM tickets t JOIN ticket_usage u ON u.ticket_id = t.id
+				WHERE t.title = 'Work of ' || ?1 AND u.session_name = ?1 AND u.label = 'usage by ' || ?1`,
+		} {
+			var got int
+			if err := db.QueryRow(query, name).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != rounds {
+				t.Errorf("%s: %s on %d tickets, want %d", name, what, got, rounds)
+			}
+		}
+	}
+	var entries int
+	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM ticket_log) + (SELECT COUNT(*) FROM ticket_usage)`).Scan(&entries); err != nil {
+		t.Fatal(err)
+	}
+	if want := len(sessions) * rounds * 3; entries != want {
+		t.Errorf("log entries = %d, want %d", entries, want)
 	}
 }
 

@@ -4,6 +4,12 @@ Compact operating guide for humans and LLM agents.
 
 Read this first, then read specific pages with `tkt man <page>`.
 
+The flow:
+- Architect: write a precise ticket (`tkt new`), then `tkt start <id>` and give the prompt to an agent.
+- Agent: `tkt --session impl-<id> brief <id>`, do the work, `tkt --session impl-<id> advance <id> --note "..."`.
+- Architect: check the work, then `tkt advance <id> --note "..."` to verify it.
+- tkt does not touch git and does not run tests. Follow the project's own rules in the brief.
+
 Critical rules:
 - Start a session before writes: `tkt session --role architect` or `tkt session --role implementer`.
 - Multiple agents in the same project dir share one `.tkt/session` file pointer and can race. Use `--session <id-or-name>` on any command to resolve your identity explicitly instead of relying on the file pointer.
@@ -21,4 +27,4 @@ Critical rules:
 - `DONE -> VERIFIED` requires an architect-effective session different from the submitter.
 - Use `--force` only to record an explicit violation.
 
-Useful pages: `workflow`, `state-machine`, `new`, `plan`, `advance`, `list`, `show`, `stats`.
+Useful pages: `workflow`, `state-machine`, `new`, `start`, `brief`, `plan`, `advance`, `list`, `show`, `stats`.
