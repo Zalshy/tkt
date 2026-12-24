@@ -2608,3 +2608,47 @@ func TestBrief(t *testing.T) {
 		t.Errorf("unknown ticket: exit %d, stderr %q", code, stderr)
 	}
 }
+
+func TestStatsSinceUntil(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+	createSession(t, dir, "architect")
+	// Two dates around the activity, so that a run across midnight passes too.
+	before := time.Now().UTC()
+	createTicket(t, dir, "Dated stats")
+	after := time.Now().UTC()
+	day := func(at time.Time, offset int) string { return at.AddDate(0, 0, offset).Format("2006-01-02") }
+
+	tests := []struct {
+		flag, date string
+		want       int
+		wantErr    string
+	}{
+		{flag: "--since", date: day(before, 0), want: 1},
+		{flag: "--since", date: day(after, 1), want: 0},
+		{flag: "--until", date: day(after, 0), want: 1},
+		{flag: "--until", date: day(before, -1), want: 0},
+		{flag: "--since", date: "2026-13-01", wantErr: "invalid --since"},
+		{flag: "--until", date: "yesterday", wantErr: "invalid --until"},
+	}
+	for _, tc := range tests {
+		stdout, stderr, code := run(t, dir, "stats", "--json", tc.flag, tc.date)
+		if tc.wantErr != "" {
+			if code == 0 || !strings.Contains(stderr, tc.wantErr) {
+				t.Errorf("stats %s %s: code=%d stderr=%q, want %q", tc.flag, tc.date, code, stderr, tc.wantErr)
+			}
+			continue
+		}
+		var got struct {
+			Report struct {
+				Overview struct{ Total int }
+			}
+		}
+		if err := json.Unmarshal([]byte(stdout), &got); code != 0 || err != nil {
+			t.Fatalf("stats %s %s: code=%d err=%v stderr=%q", tc.flag, tc.date, code, err, stderr)
+		}
+		if got.Report.Overview.Total != tc.want {
+			t.Errorf("stats %s %s counts %d tickets, want %d", tc.flag, tc.date, got.Report.Overview.Total, tc.want)
+		}
+	}
+}
