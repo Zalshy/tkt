@@ -25,7 +25,6 @@ var (
 	advanceForce     bool
 	advanceDryRun    bool
 	advanceExplain   bool
-	advanceAs        string
 )
 
 var advanceCmd = &cobra.Command{
@@ -43,7 +42,6 @@ func init() {
 	advanceCmd.Flags().BoolVar(&advanceForce, "force", false, "override role/isolation checks (violation will be recorded)")
 	advanceCmd.Flags().BoolVar(&advanceDryRun, "dry-run", false, "check transition without changing state or writing log")
 	advanceCmd.Flags().BoolVar(&advanceExplain, "explain", false, "explain why transition is allowed or blocked without changing state")
-	advanceCmd.Flags().StringVar(&advanceAs, "as", "", "act as this session (orchestrator only)")
 	rootCmd.AddCommand(advanceCmd)
 }
 
@@ -103,22 +101,6 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 			return errors.New(msgExpiredSession)
 		}
 		return fmt.Errorf("advance: load session: %w", err)
-	}
-
-	if sess.EffectiveRole == models.RoleOrchestrator {
-		if advanceAs == "" {
-			return fmt.Errorf("advance: orchestrator session must use --as <session-name>")
-		}
-		delegated, err := session.LoadByName(advanceAs, database)
-		if err != nil {
-			return fmt.Errorf("advance: --as %q: %w", advanceAs, err)
-		}
-		if delegated.EffectiveRole != models.RoleArchitect && delegated.EffectiveRole != models.RoleImplementer {
-			return fmt.Errorf("advance: cannot delegate to session %q with role %q", advanceAs, delegated.EffectiveRole)
-		}
-		sess = delegated
-	} else if advanceAs != "" {
-		return fmt.Errorf("advance: --as is only valid for orchestrator sessions")
 	}
 
 	out := cmd.OutOrStdout()

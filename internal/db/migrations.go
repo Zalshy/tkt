@@ -330,6 +330,15 @@ WHERE kind = 'usage'
 		`ALTER TABLE ticket_usage ADD COLUMN output_tokens INTEGER`,
 		`ALTER TABLE ticket_usage ADD COLUMN done_for TEXT`,
 	},
+	// V23 — remove the orchestrator role. Its sessions are ended first, while the
+	// role rows still say which they are. Matching base_role spares a custom role
+	// of that name. The CHECK stays wide, which avoids another table rebuild.
+	{
+		`UPDATE sessions SET expired_at = datetime('now')
+		 WHERE expired_at IS NULL
+		   AND role IN (SELECT name FROM roles WHERE base_role = 'orchestrator')`,
+		`DELETE FROM roles WHERE base_role = 'orchestrator'`,
+	},
 }
 
 // verifyV8Backfill asserts that the number of rows inserted into ticket_usage
