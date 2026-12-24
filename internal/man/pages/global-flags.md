@@ -11,6 +11,7 @@ Persistent flags available on every tkt command.
 
 ## Notes / Behaviour
 
+- Output has no colour codes when stdout is not a terminal or when `NO_COLOR` is set (`tkt monitor` keeps its colours).
 - `--dir` must point to a directory that contains a `.tkt/` subdirectory, or be the directory where `tkt init` will be run.
 - When `--dir` is omitted, tkt walks up from the current working directory looking for the nearest `.tkt/` parent.
 - Useful in scripts or CI where the working directory is not the project root.

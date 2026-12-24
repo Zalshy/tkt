@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
+	"github.com/zalshy/tkt/internal/output"
 	"github.com/zalshy/tkt/internal/project"
 )
 
@@ -19,19 +21,50 @@ var rootDir string
 // file pointer. Empty string means "use the file pointer" (existing LoadActive behavior).
 var sessionOverride string
 
+// accepted is set once cobra has taken the command line, so a later error is not a usage error.
+var accepted bool
+
 var rootCmd = &cobra.Command{
 	Use:     "tkt",
 	Short:   "Project-local ticket CLI",
 	Long:    "Project-local ticket CLI. Use `tkt man` for built-in reference pages and `tkt man minimal` for a compact human/LLM operating guide.",
 	Version: version,
+	// Execute prints the error itself, without help text or suggestions.
+	SilenceErrors:      true,
+	SilenceUsage:       true,
+	DisableSuggestions: true,
+	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		// Cobra checks these after this hook; check here so they count as usage errors.
+		if err := cmd.ValidateRequiredFlags(); err != nil {
+			return err
+		}
+		if err := cmd.ValidateFlagGroups(); err != nil {
+			return err
+		}
+		accepted = true
+		return nil
+	},
 }
 
 // Execute runs the root command and exits on error.
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, withManualHint(err.Error()))
-		os.Exit(1)
+	if os.Getenv("NO_COLOR") != "" || !isatty.IsTerminal(os.Stdout.Fd()) {
+		output.DisableColors()
 	}
+
+	cmd, err := rootCmd.ExecuteC()
+	if err == nil {
+		return
+	}
+	// An empty message means the command has already printed its reason.
+	if reason := err.Error(); reason != "" {
+		msg := withManualHint(reason)
+		if !accepted && msg == reason {
+			msg += fmt.Sprintf("\nRun: %s --help", cmd.CommandPath())
+		}
+		fmt.Fprintln(os.Stderr, msg)
+	}
+	os.Exit(1)
 }
 
 func init() {

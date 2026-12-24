@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/zalshy/tkt/internal/db"
@@ -43,10 +42,7 @@ func runShow(cmd *cobra.Command, args []string) error {
 	t, err := ticket.GetByID(args[0], database)
 	if err != nil {
 		if errors.Is(err, ticket.ErrNotFound) {
-			// Print error ourselves and silence cobra to avoid the "Error: " prefix doubling.
-			fmt.Fprintf(os.Stderr, "Error: ticket %s not found\n", args[0])
-			cmd.SilenceErrors = true
-			return fmt.Errorf("")
+			return fmt.Errorf("ticket %s not found", args[0])
 		}
 		return fmt.Errorf("show: get ticket: %w", err)
 	}
