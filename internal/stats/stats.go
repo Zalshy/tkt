@@ -28,6 +28,7 @@ type Report struct {
 	CycleTime    CycleTime
 	Throughput   Throughput
 	ResourceBurn ResourceBurn
+	Cost         CostPerTicket
 	Distribution Distribution
 }
 
@@ -64,6 +65,23 @@ type ResourceBurn struct {
 	Duration DurationSummary
 	Series   []TimeNumericPoint
 	ByType   []LabeledSummary
+}
+
+// CostPerTicket is what tickets cost, from the usage entries that say so.
+type CostPerTicket struct {
+	Rows    []CostRow `json:"rows"`
+	LeftOut int       `json:"entries_left_out"` // entries with no turns, input or output
+}
+
+// CostRow is the average cost of the tickets of one role, model and flow; a nil average is unknown.
+type CostRow struct {
+	For     string   `json:"for"`
+	Model   string   `json:"model"`
+	Flow    string   `json:"flow"`
+	Tickets int      `json:"tickets"`
+	Turns   *float64 `json:"turns"`
+	Input   *float64 `json:"input"`
+	Output  *float64 `json:"output"`
 }
 
 // Distribution groups ticket counts by categorical fields.
@@ -597,6 +615,54 @@ ORDER BY u.created_at ASC, u.id ASC`
 	return resource, nil
 }
 
+func queryCostPerTicket(db *sql.DB, opts Options) (CostPerTicket, error) {
+	filteredQuery, args := filteredTicketsQuery(opts)
+	from := `
+FROM (` + filteredQuery + `) AS ft
+JOIN ticket_usage u ON u.ticket_id = ft.id
+WHERE u.deleted_at IS NULL`
+	if rangeWhere, rangeArgs := timeRangeWhere("u.created_at", opts); opts.Since != nil || opts.Until != nil {
+		from += " AND " + rangeWhere
+		args = append(args, rangeArgs...)
+	}
+	const unknown = "COALESCE(u.turns, u.input_tokens, u.output_tokens) IS NULL"
+
+	cost := CostPerTicket{Rows: []CostRow{}}
+	if err := db.QueryRow(`SELECT COUNT(*)`+from+` AND `+unknown, args...).Scan(&cost.LeftOut); err != nil {
+		return CostPerTicket{}, err
+	}
+
+	// Sum per ticket first; SUM and AVG both skip NULL, so unknown never counts as zero.
+	rows, err := db.Query(`
+SELECT done_for, model, flow, COUNT(*), AVG(turns), AVG(input), AVG(output)
+FROM (
+	SELECT
+		COALESCE(u.done_for, 'implementer') AS done_for,
+		COALESCE(u.model, '(not given)') AS model,
+		CASE WHEN EXISTS (SELECT 1 FROM ticket_log pl WHERE pl.ticket_id = ft.id AND pl.deleted_at IS NULL
+			AND pl.kind = 'transition' AND pl.to_state = 'PLANNING') THEN 'planned' ELSE 'direct' END AS flow,
+		SUM(u.turns) AS turns,
+		SUM(u.input_tokens) AS input,
+		SUM(u.output_tokens) AS output`+from+` AND NOT (`+unknown+`)
+	GROUP BY ft.id, 1, 2
+)
+GROUP BY done_for, model, flow
+ORDER BY done_for DESC, model, flow`, args...)
+	if err != nil {
+		return CostPerTicket{}, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var r CostRow
+		if err := rows.Scan(&r.For, &r.Model, &r.Flow, &r.Tickets, &r.Turns, &r.Input, &r.Output); err != nil {
+			return CostPerTicket{}, err
+		}
+		cost.Rows = append(cost.Rows, r)
+	}
+	return cost, rows.Err()
+}
+
 func queryDistribution(db *sql.DB, opts Options) (Distribution, error) {
 	filteredQuery, args := filteredTicketsQuery(opts)
 	query := `
@@ -658,6 +724,11 @@ func Compute(db *sql.DB, opts Options) (Report, error) {
 		return Report{}, err
 	}
 
+	cost, err := queryCostPerTicket(db, opts)
+	if err != nil {
+		return Report{}, err
+	}
+
 	distribution, err := queryDistribution(db, opts)
 	if err != nil {
 		return Report{}, err
@@ -671,6 +742,7 @@ func Compute(db *sql.DB, opts Options) (Report, error) {
 		CycleTime:    cycleTime,
 		Throughput:   throughput,
 		ResourceBurn: resourceBurn,
+		Cost:         cost,
 		Distribution: distribution,
 	}, nil
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	statsPkg "github.com/zalshy/tkt/internal/stats"
@@ -53,12 +54,37 @@ func RenderStats(report statsPkg.Report) string {
 		}
 	}
 
+	writeStatsCost(&b, report.Cost)
+
 	b.WriteString("\nDistribution\n")
 	writeStatsBuckets(&b, "Status", report.Distribution.Status)
 	writeStatsBuckets(&b, "Tier", report.Distribution.Tier)
 	writeStatsBuckets(&b, "Type", report.Distribution.Type)
 
 	return b.String()
+}
+
+func writeStatsCost(b *strings.Builder, cost statsPkg.CostPerTicket) {
+	if len(cost.Rows) > 0 {
+		b.WriteString("\nCost per ticket\n")
+		w := tabwriter.NewWriter(b, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(w, "  for\tmodel\tflow\ttickets\tturns\tinput\toutput")
+		average := func(v *float64, format func(float64) string) string {
+			if v == nil {
+				return "-"
+			}
+			return format(*v)
+		}
+		whole := func(v float64) string { return FormatIntComma(int(math.Round(v))) }
+		for _, r := range cost.Rows {
+			fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.For, r.Model, r.Flow, FormatIntComma(r.Tickets),
+				average(r.Turns, formatStatsFloat), average(r.Input, whole), average(r.Output, whole))
+		}
+		w.Flush()
+	}
+	if cost.LeftOut > 0 {
+		fmt.Fprintf(b, "  Left out of cost per ticket: %s without turns, input or output\n", FormatIntComma(cost.LeftOut)+" "+pluralEntries(cost.LeftOut))
+	}
 }
 
 func writeStatsDurationSummary(b *strings.Builder, summary statsPkg.DurationSummary) {

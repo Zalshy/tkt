@@ -144,11 +144,12 @@ type JSONTimeDurationPoint struct {
 }
 
 type JSONStatsReport struct {
-	Overview     JSONOverview          `json:"overview"`
-	CycleTime    JSONCycleTime         `json:"cycle_time"`
-	Throughput   JSONThroughput        `json:"throughput"`
-	ResourceBurn JSONResourceBurn      `json:"resource_burn"`
-	Distribution statsPkg.Distribution `json:"distribution"`
+	Overview     JSONOverview           `json:"overview"`
+	CycleTime    JSONCycleTime          `json:"cycle_time"`
+	Throughput   JSONThroughput         `json:"throughput"`
+	ResourceBurn JSONResourceBurn       `json:"resource_burn"`
+	Cost         statsPkg.CostPerTicket `json:"cost_per_ticket"`
+	Distribution statsPkg.Distribution  `json:"distribution"`
 }
 
 type JSONOverview struct {
@@ -198,6 +199,7 @@ func StatsReportJSON(report statsPkg.Report) JSONStatsReport {
 		CycleTime:    JSONCycleTime{Summary: DurationSummaryJSON(report.CycleTime.Summary), Trend: TimeDurationPointsJSON(report.CycleTime.Trend)},
 		Throughput:   JSONThroughput{Total: report.Throughput.Total, ByDay: TimeCountPointsJSON(report.Throughput.ByDay), ByWeek: TimeCountPointsJSON(report.Throughput.ByWeek)},
 		ResourceBurn: JSONResourceBurn{Tokens: report.ResourceBurn.Tokens, Tools: report.ResourceBurn.Tools, Duration: DurationSummaryJSON(report.ResourceBurn.Duration), Series: TimeNumericPointsJSON(report.ResourceBurn.Series), ByType: report.ResourceBurn.ByType},
+		Cost:         report.Cost,
 		Distribution: report.Distribution,
 	}
 }

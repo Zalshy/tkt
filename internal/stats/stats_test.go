@@ -2,6 +2,8 @@ package stats
 
 import (
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -331,5 +333,60 @@ func assertBuckets(t *testing.T, got []CountBucket, want map[string]int, label s
 	}
 	if len(want) != 0 {
 		t.Fatalf("%s missing buckets: %+v", label, want)
+	}
+}
+
+func TestCostPerTicket(t *testing.T) {
+	old := []string{"(1, 'a', 500)", "(2, 'a', 700)"}
+	cost := func(ticket int, rest string) string { return fmt.Sprintf("(%d, 'a', 1, %s)", ticket, rest) }
+	for _, tc := range []struct {
+		name    string
+		old     []string
+		known   []string // ticket, session, tokens, done_for, model, turns, input, output
+		leftOut int
+		want    string
+	}{
+		{name: "old entries only", old: old, leftOut: 2, want: `[]`},
+		{name: "planned and direct, mixed with old", old: old, leftOut: 2, known: []string{
+			cost(1, "NULL, 'small', 10, 100, 20"),
+			cost(1, "NULL, 'small', 2, NULL, NULL"),
+			cost(2, "'implementer', 'small', 4, 300, NULL"),
+			cost(2, "'architect', NULL, NULL, 50, 5"),
+		}, want: `[{"for":"implementer","model":"small","flow":"direct","tickets":1,"turns":4,"input":300,"output":null},` +
+			`{"for":"implementer","model":"small","flow":"planned","tickets":1,"turns":12,"input":100,"output":20},` +
+			`{"for":"architect","model":"(not given)","flow":"direct","tickets":1,"turns":null,"input":50,"output":5}]`},
+		{name: "average over the tickets with the value", known: []string{
+			cost(2, "NULL, 'small', 3, 100, NULL"),
+			cost(3, "NULL, 'small', NULL, 200, NULL"),
+		}, want: `[{"for":"implementer","model":"small","flow":"direct","tickets":2,"turns":3,"input":150,"output":null}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			database := setupStatsDB(t)
+			for range 3 {
+				seedStatsTicket(t, database, "t", models.StatusDone, "standard", "", "a", time.Now())
+			}
+			seedTransition(t, database, 1, models.StatusTodo, models.StatusPlanning, time.Now())
+			for columns, rows := range map[string][]string{
+				"ticket_id, session_name, tokens": tc.old,
+				"ticket_id, session_name, tokens, done_for, model, turns, input_tokens, output_tokens": tc.known,
+			} {
+				for _, row := range rows {
+					if _, err := database.Exec("INSERT INTO ticket_usage (" + columns + ") VALUES " + row); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			report, err := Compute(database, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := json.Marshal(report.Cost.Rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tc.want || report.Cost.LeftOut != tc.leftOut {
+				t.Errorf("left out %d, rows %s; want %d, %s", report.Cost.LeftOut, got, tc.leftOut, tc.want)
+			}
+		})
 	}
 }

@@ -185,6 +185,18 @@ func RenderTicket(t models.Ticket, entries []models.LogEntry, usageEntries []mod
 				secs := u.DurationMs / 1000
 				row += fmt.Sprintf("  %ds", secs)
 			}
+			if u.Model != "" {
+				row += "  " + u.Model
+			}
+			if u.Turns != nil {
+				row += fmt.Sprintf("  %s turns", FormatIntComma(*u.Turns))
+			}
+			if u.Input != nil {
+				row += fmt.Sprintf("  %s input", FormatIntComma(*u.Input))
+			}
+			if u.Output != nil {
+				row += fmt.Sprintf("  %s output", FormatIntComma(*u.Output))
+			}
 			row += "    " + u.CreatedAt.Format("2006-01-02")
 			if u.Label != "" {
 				row += "    " + u.Label
