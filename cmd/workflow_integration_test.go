@@ -90,6 +90,10 @@ func TestWorkflowIntegration_MajorLifecycle(t *testing.T) {
 	}
 	assertTicketStatus(t, dir, 3, "PLANNING")
 
+	if out, err := runFresh(t, dir, editCmd, []string{"1"}, "--description", "Fixture setup."); err != nil || out != "#1 edited: description\n" {
+		t.Fatalf("edit TODO ticket: %q, %v", out, err)
+	}
+
 	if out, err := runAdvanceInDir(t, dir, []string{"2"}, func() { advanceNote, advanceTo = "start planning", "PLANNING" }); err != nil {
 		t.Fatalf("main TODO -> PLANNING: %v", err)
 	} else if !strings.Contains(out, "#2  TODO → PLANNING") {
@@ -98,6 +102,9 @@ func TestWorkflowIntegration_MajorLifecycle(t *testing.T) {
 
 	if _, err := runSessionInDir(t, dir, func() { sessionRole = "implementer" }); err != nil {
 		t.Fatalf("implementer session: %v", err)
+	}
+	if _, err := runFresh(t, dir, editCmd, []string{"1"}, "--title", "Other"); err == nil {
+		t.Fatal("expected edit to be refused for the implementer")
 	}
 	resetPlanFlags(t)
 	if err := planCmd.Flags().Set("body", "## Plan\n1. Implement workflow test.\n2. Verify outputs."); err != nil {
@@ -114,6 +121,9 @@ func TestWorkflowIntegration_MajorLifecycle(t *testing.T) {
 
 	if _, err := runSessionInDir(t, dir, func() { sessionRole = "architect" }); err != nil {
 		t.Fatalf("approval architect session: %v", err)
+	}
+	if _, err := runFresh(t, dir, editCmd, []string{"2"}, "--title", "Too late"); err == nil {
+		t.Fatal("expected edit to be refused after the start")
 	}
 	if out, err := runAdvanceInDir(t, dir, []string{"2"}, func() { advanceNote = "approve plan" }); err != nil {
 		t.Fatalf("main PLANNING -> IN_PROGRESS: %v", err)
