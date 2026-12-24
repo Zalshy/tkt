@@ -2,7 +2,7 @@
 
 `tkt` is a project-local ticket CLI for human and AI-agent collaboration.
 
-Each project stores data in `.tkt/`. Work is organized as tickets, sessions, logs, context entries, and project documents.
+Each project stores data in `.tkt/`. A newer `tkt` copies the database to `.tkt/db.sqlite.v<old version>.bak` before upgrading it, and an older `tkt` refuses a database made by a newer one. Work is organized as tickets, sessions, logs, context entries, and project documents.
 
 Common start:
 
