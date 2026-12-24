@@ -110,6 +110,7 @@ tkt show <id> [--json]              Show a ticket with full log
 tkt man [page]                      Read built-in manuals (`tkt man minimal` for LLMs)
 tkt advance <id> --note/--note-file/--note-stdin  Move a ticket to the next state
 tkt advance <id> --dry-run/--explain  Preflight or explain transition checks
+tkt start <id>                      Open a ticket for an agent and print its prompt (architect)
 tkt plan <id>                       Write or revise a ticket plan (opens $EDITOR)
 tkt plan <id> --body/--stdin/--file Supply plan non-interactively
 tkt comment <id> "<msg>"            Add a comment to a ticket
