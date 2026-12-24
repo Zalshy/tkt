@@ -97,8 +97,6 @@ func TestEdit(t *testing.T) {
 }
 
 func TestDocUpdate(t *testing.T) {
-	const header = "# 001 — Plan\n\n**Type:** plan\n**Date:** 2026-01-02\n**By:** architect\n\n---\n"
-	const own = "# 001 — Other\n\nbody"
 	tests := []struct {
 		name     string
 		role     string
@@ -108,9 +106,7 @@ func TestDocUpdate(t *testing.T) {
 		want     string
 		wantErr  string
 	}{
-		{name: "keeps header", old: header + "\nbefore", body: "after", want: header + "\nafter"},
-		{name: "own title replaces header", old: header + "\nbefore", body: own, want: own},
-		{name: "no header", old: "before", body: "after", want: "after"},
+		{name: "old header goes", old: "# 001 — Plan\n\n**Type:** plan\n**Date:** 2026-01-02\n**By:** architect\n\n---\n\nbefore", body: "after", want: "# Plan\n\nafter\n"},
 		{name: "empty", old: "before", wantErr: "non-empty"},
 		{name: "implementer", role: "implementer", old: "before", body: "after", wantErr: "needs an architect session"},
 		{name: "archived", old: "before", archived: true, body: "after", wantErr: "is archived"},

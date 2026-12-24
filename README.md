@@ -130,7 +130,7 @@ tkt brief <id>                      Print all an agent has to read for a ticket
 tkt context readall/add/update/delete  Manage project context entries
 tkt role create/list/delete         Manage custom roles
 tkt doc add/update/list/read/archive  Manage documents
-tkt doc add <slug> --body/--stdin/--file  Create a document non-interactively
+tkt doc add "<title>" --body/--stdin/--file  Create a document from a title and a body
 tkt search <query>                  Substring search across ticket titles and descriptions
 tkt log <id> --tokens/--input/--output N [--model name] [--turns N]  Record usage on a ticket
 tkt stats [--window 7d] [--json]    Show activity-based project statistics
