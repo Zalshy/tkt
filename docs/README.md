@@ -22,6 +22,7 @@ Per-command documentation with all flags, defaults, and behaviour notes.
 | [start.md](start.md) | `tkt start` | Open a ticket for an agent and print its prompt |
 | [stats.md](stats.md) | `tkt stats` | Show activity-based project statistics |
 | [search.md](search.md) | `tkt search` | Full-text search across tickets |
+| [brief.md](brief.md) | `tkt brief` | Print all an agent has to read for a ticket |
 | [context.md](context.md) | `tkt context` | Manage project context entries |
 | [role.md](role.md) | `tkt role` | Manage custom roles |
 | [doc.md](doc.md) | `tkt doc` | Manage long-form project documents |

@@ -11,4 +11,11 @@ type Context struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	DeletedAt *time.Time
+	Audience  string // AudienceAll or AudienceArchitect
 }
+
+// Who a context entry is for.
+const (
+	AudienceAll       = "all"
+	AudienceArchitect = "architect"
+)

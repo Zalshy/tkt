@@ -318,6 +318,10 @@ WHERE kind = 'usage'
 		`ALTER TABLE roles_new RENAME TO roles`,
 		`INSERT OR IGNORE INTO roles (name, base_role, is_builtin) VALUES ('orchestrator', 'orchestrator', 1)`,
 	},
+	// V21 — who a context entry is for: 'all' or 'architect'.
+	{
+		`ALTER TABLE project_context ADD COLUMN audience TEXT NOT NULL DEFAULT 'all'`,
+	},
 }
 
 // verifyV8Backfill asserts that the number of rows inserted into ticket_usage
