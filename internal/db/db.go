@@ -11,6 +11,11 @@ import (
 	sqlite3lib "modernc.org/sqlite/lib" // for SQLITE_LOCKED / SQLITE_BUSY constants
 )
 
+// dsn makes every connection wait for a lock, so that sessions opening at once take turns.
+func dsn(path string) string {
+	return path + "?_pragma=busy_timeout(10000)"
+}
+
 // Open opens the SQLite database at the path computed from projectRoot, enables WAL
 // mode, and runs all pending schema migrations. Returns the ready-to-use *sql.DB.
 //
@@ -21,7 +26,7 @@ func Open(projectRoot string) (db *sql.DB, openErr error) {
 
 	// sql.Open is lazy — it does not connect yet.
 	// The "sqlite" driver name comes from modernc.org/sqlite's side-effect registration.
-	db, openErr = sql.Open("sqlite", path)
+	db, openErr = sql.Open("sqlite", dsn(path))
 	if openErr != nil {
 		return nil, fmt.Errorf("db.Open: sql.Open: %w", openErr)
 	}
@@ -37,6 +42,12 @@ func Open(projectRoot string) (db *sql.DB, openErr error) {
 	// Ping forces an actual connection and surfaces file-permission errors early.
 	if openErr = db.Ping(); openErr != nil {
 		openErr = fmt.Errorf("db.Open: ping: %w", wrapSQLiteError(openErr))
+		return
+	}
+
+	// A newer database must be refused before anything below writes to it.
+	if _, openErr = schemaVersion(db); openErr != nil {
+		openErr = fmt.Errorf("db.Open: %w", wrapSQLiteError(openErr))
 		return
 	}
 
@@ -61,7 +72,7 @@ func Open(projectRoot string) (db *sql.DB, openErr error) {
 	}
 
 	// Run all pending migrations.
-	if openErr = migrate(db); openErr != nil {
+	if openErr = migrate(db, projectRoot); openErr != nil {
 		openErr = fmt.Errorf("db.Open: migrate: %w", openErr)
 		return
 	}
