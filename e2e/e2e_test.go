@@ -1069,7 +1069,7 @@ func TestE2E(t *testing.T) {
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
 		// EDITOR=true exits 0 but writes nothing — "No changes made."
-		stdout, stderr, code := run(t, dir, "doc", "add", "my-slug")
+		stdout, stderr, code := run(t, dir, "doc", "add", "My doc")
 		if code != 0 {
 			t.Fatalf("doc add with EDITOR=true failed: exit %d: stdout=%q stderr=%q", code, stdout, stderr)
 		}
@@ -1088,25 +1088,34 @@ func TestE2E(t *testing.T) {
 		_ = stdout
 	})
 
-	t.Run("doc_add_with_content", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-		createSession(t, dir, "implementer")
-		// Use a shell editor that writes different content to the temp file
-		cmd := exec.Command(tktBin, "doc", "add", "test-doc")
-		cmd.Dir = dir
-		// Shell writes "test content" to $1 (the temp file), overwriting the template
-		cmd.Env = append(os.Environ(), "HOME=/dev/null", `EDITOR=sh -c 'echo "# test-doc --- " > "$1" && echo "" >> "$1" && echo "test content body" >> "$1"'`)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Logf("doc add with content editor failed (shell quoting): %v, out=%q", err, out)
-			t.Skip("shell editor quoting not supported in this environment")
+	// The editor gets the title as a heading; $1 is the file it edits.
+	t.Run("doc_add_editor", func(t *testing.T) {
+		cases := []struct{ name, script, want, content string }{
+			{"body added", `echo "from editor" >>"$1"`, `created #1  "Login design"`, "# Login design\n\nfrom editor\n"},
+			{"heading edited", `printf '# Renamed\n\ntext\n' >"$1"`, `created #1  "Renamed"`, "# Renamed\n\ntext\n"},
+			{"heading removed", `echo "text" >"$1"`, `created #1  "Login design"`, "# Login design\n\ntext\n"},
+			{"no body", `echo >>"$1"`, "body is empty", ""},
 		}
-		listOut, _, listCode := run(t, dir, "doc", "list")
-		if listCode != 0 {
-			t.Fatalf("doc list after add failed: exit %d", listCode)
-		}
-		if !strings.Contains(listOut, "test-doc") {
-			t.Errorf("expected 'test-doc' in doc list output, got: %q", listOut)
+		for _, tc := range cases {
+			dir := t.TempDir()
+			initProject(t, dir)
+			createSession(t, dir, "implementer")
+			editor := filepath.Join(t.TempDir(), "editor")
+			if err := os.WriteFile(editor, []byte("#!/bin/sh\n"+tc.script+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(tktBin, "doc", "add", "Login design")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "HOME=/dev/null", "EDITOR="+editor)
+			out, _ := cmd.CombinedOutput()
+			if !strings.Contains(string(out), tc.want) {
+				t.Errorf("%s: output %q, want %q", tc.name, out, tc.want)
+			}
+			if tc.content != "" {
+				if got, _, _ := run(t, dir, "doc", "read", "1"); got != tc.content {
+					t.Errorf("%s: content %q, want %q", tc.name, got, tc.content)
+				}
+			}
 		}
 	})
 
@@ -1545,13 +1554,13 @@ func TestE2E(t *testing.T) {
 		dir := t.TempDir()
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
-		if _, stderr, code := run(t, dir, "doc", "add", "body-doc", "--body", "# 001 — Body doc\n\n**Type:** summary\n**Date:** 2026-04-24\n**By:** implementer\n\n---\n\nbody payload\n"); code != 0 {
+		if _, stderr, code := run(t, dir, "doc", "add", "body-doc", "--body", "body payload\n"); code != 0 {
 			t.Fatalf("doc add --body failed: %q", stderr)
 		}
-		if _, stderr, code := runWithInput(t, dir, "# 002 — Stdin doc\n\n**Type:** summary\n**Date:** 2026-04-24\n**By:** implementer\n\n---\n\nstdin payload\n", "doc", "add", "stdin-doc", "--stdin"); code != 0 {
+		if _, stderr, code := runWithInput(t, dir, "stdin payload\n", "doc", "add", "stdin-doc", "--stdin"); code != 0 {
 			t.Fatalf("doc add --stdin failed: %q", stderr)
 		}
-		filePath := createTempFile(t, dir, "doc-*.md", "# 003 — File doc\n\n**Type:** summary\n**Date:** 2026-04-24\n**By:** implementer\n\n---\n\nfile payload\n")
+		filePath := createTempFile(t, dir, "doc-*.md", "file payload\n")
 		if _, stderr, code := run(t, dir, "doc", "add", "file-doc", "--file", filePath); code != 0 {
 			t.Fatalf("doc add --file failed: %q", stderr)
 		}
@@ -1572,7 +1581,7 @@ func TestE2E(t *testing.T) {
 			t.Fatalf("archived doc should not appear in active list: %q", listOut)
 		}
 		archivedOut, _, _ := run(t, dir, "doc", "list", "--archived")
-		if !strings.Contains(archivedOut, "Body doc") {
+		if !strings.Contains(archivedOut, "#1  body-doc") {
 			t.Fatalf("archived doc missing from archived list: %q", archivedOut)
 		}
 	})

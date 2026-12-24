@@ -69,84 +69,62 @@ func TestNextDocID_NonMatchingIgnored(t *testing.T) {
 	}
 }
 
-// TestParseDocMeta_Valid verifies all fields parse correctly.
-func TestParseDocMeta_Valid(t *testing.T) {
+// Titles of documents as v0.6.0 and earlier left them, and of new ones.
+func TestParseDocMeta_Title(t *testing.T) {
+	cases := []struct{ content, want string }{
+		{"# 007 — Old header\n\n**Type:** analysis\n**Date:** 2026-04-05\n**By:** architect\n\n---\n\nbody\n", "Old header"},
+		{"# 007 — \n\n**Type:** analysis\n", "login design"},
+		{"# Own heading\n\nbody", "Own heading"},
+		{"\n\r\n# After blank lines\r\n", "After blank lines"},
+		{"plain body\n# not the title\n", "login design"},
+		{"## Section\n", "login design"},
+		{"# 404 — Not found\n", "404 — Not found"},
+		{"# Größe: a \"quoted\" title #2\n", `Größe: a "quoted" title #2`},
+	}
 	root := makeTempDocsDir(t)
-	dir := DocsDir(root)
-	content := `# 007 — My Great Analysis
-
-**Type:** analysis
-**Date:** 2026-04-05
-**By:** architect
-
----
-
-Body text here.
-`
-	path := writeDoc(t, dir, "007-my-great-analysis.md", content)
-
-	meta, err := ParseDocMeta(path)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	checks := map[string][2]string{
-		"ID":    {"007", meta.ID},
-		"Slug":  {"my-great-analysis", meta.Slug},
-		"Title": {"My Great Analysis", meta.Title},
-		"Type":  {"analysis", meta.Type},
-		"Date":  {"2026-04-05", meta.Date},
-		"By":    {"architect", meta.By},
-		"Path":  {path, meta.Path},
-	}
-	for field, pair := range checks {
-		if pair[0] != pair[1] {
-			t.Errorf("field %s: want %q, got %q", field, pair[0], pair[1])
+	for _, tc := range cases {
+		meta, err := ParseDocMeta(writeDoc(t, DocsDir(root), "007-login-design.md", tc.content))
+		if err != nil || meta.ID != 7 || meta.Title != tc.want {
+			t.Errorf("%q: got %+v, %v; want title %q", tc.content, meta, err, tc.want)
 		}
 	}
 }
 
-// TestParseDocMeta_Malformed verifies that a malformed first line yields Title "(malformed)" and no error.
-func TestParseDocMeta_Malformed(t *testing.T) {
-	root := makeTempDocsDir(t)
-	dir := DocsDir(root)
-	content := "not a valid title line\n\n**Type:** analysis\n"
-	path := writeDoc(t, dir, "002-bad.md", content)
-
-	meta, err := ParseDocMeta(path)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestFileName(t *testing.T) {
+	cases := []struct{ title, want string }{
+		{"Login design", "001-login-design.md"},
+		{"  --What's new (v2)?  ", "001-what-s-new-v2.md"},
+		{"日本語", "001-doc.md"},
+		{strings.Repeat("a", 49) + " bcd", "001-" + strings.Repeat("a", 49) + ".md"},
+		{strings.Repeat("a", 60), "001-" + strings.Repeat("a", 50) + ".md"},
 	}
-	if meta.Title != "(malformed)" {
-		t.Errorf("want Title %q, got %q", "(malformed)", meta.Title)
+	for _, tc := range cases {
+		if got := FileName("001", tc.title); got != tc.want {
+			t.Errorf("FileName(%q) = %q, want %q", tc.title, got, tc.want)
+		}
 	}
 }
 
-// TestValidateSlug_Table is a table-driven test for ValidateSlug.
-func TestValidateSlug_Table(t *testing.T) {
-	cases := []struct {
-		slug    string
-		wantErr bool
-	}{
-		{"my-doc", false},
-		{"analysis", false},
-		{"post-mortem-2026", false},
-		{"a", false},
-		{"abc123", false},
-		{"", true},
-		{"My-Doc", true},
-		{"has spaces", true},
-		{"trailing-", true},
-		{"-leading", true},
-		{"double--hyphen", true},
-		{strings.Repeat("a", 61), true},
-		{strings.Repeat("a", 60), false},
+func TestUpdate(t *testing.T) {
+	const old = "# 001 — Old\n\n**Type:** plan\n**Date:** 2026-04-05\n**By:** architect\n\n---\n\ntext\n"
+	cases := []struct{ name, old, title, body, want string }{
+		{"body", old, "", "new", "# Old\n\nnew\n"},
+		{"body with the same heading", old, "", "# Old\n\nnew\n", "# Old\n\nnew\n"},
+		{"body with another heading", old, "", "# Part\nnew", "# Old\n\n# Part\nnew\n"},
+		{"body and title", old, "New", "new", "# New\n\nnew\n"},
+		{"body keeps indentation", "plain", "", "\n    code\n\n", "# x\n\n    code\n"},
+		{"title", old, "New", "", "# New" + strings.TrimPrefix(old, "# 001 — Old")},
+		{"title without heading", "plain\r\n# later\n", "New", "", "# New\n\nplain\r\n# later\n"},
+		{"title keeps line endings", "\n# Old\r\ntext\r\n", "New", "", "\n# New\r\ntext\r\n"},
 	}
-
+	root := makeTempDocsDir(t)
 	for _, tc := range cases {
-		err := ValidateSlug(tc.slug)
-		if (err != nil) != tc.wantErr {
-			t.Errorf("ValidateSlug(%q): wantErr=%v, got err=%v", tc.slug, tc.wantErr, err)
+		path := writeDoc(t, DocsDir(root), "001-x.md", tc.old)
+		if err := Update(path, tc.title, tc.body); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got, _ := os.ReadFile(path); string(got) != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
@@ -211,5 +189,18 @@ func TestResolveDoc_NotFound(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "no doc found") {
 		t.Errorf("expected 'no doc found' in error, got: %v", err)
+	}
+}
+
+// A number that no document has is tried as a part of a name.
+func TestResolveDoc_NumberFirst(t *testing.T) {
+	root := makeTempDocsDir(t)
+	writeDoc(t, DocsDir(root), "001-plan-2026.md", "")
+	writeDoc(t, DocsDir(root), "002-v1.md", "")
+	for query, want := range map[string]string{"1": "001-plan-2026.md", "2026": "001-plan-2026.md"} {
+		path, err := ResolveDoc(root, query)
+		if err != nil || filepath.Base(path) != want {
+			t.Errorf("ResolveDoc(%q) = %q, %v; want %s", query, path, err, want)
+		}
 	}
 }
