@@ -27,14 +27,16 @@ tkt advance <id> --note "<note>" [flags]
 - `--note` is required on real transitions; `--dry-run` and `--explain` do not require a note because they do not write a log row.
 - Use exactly one note source: `--note`, `--note-file`, or `--note-stdin`.
 - Prefer file/stdin for multiline markdown so backticks, `$()`, and quotes are preserved by the shell.
-- Ticket lifecycle: `TODO → PLANNING → IN_PROGRESS → DONE → VERIFIED → ARCHIVED`
+- Ticket lifecycle: `TODO → IN_PROGRESS → DONE → VERIFIED → ARCHIVED`; `critical` tickets go `TODO → PLANNING → IN_PROGRESS`.
+- The natural next state of a `TODO` ticket is `PLANNING` for `critical` tier, `IN_PROGRESS` for `standard` and `low`. `--to PLANNING` works for every tier.
+- `TODO → IN_PROGRESS` is open to any role, but refused for `critical` tickets (`--force` overrides and is recorded).
 - `PLANNING → IN_PROGRESS` requires a plan to be submitted first (`tkt plan`).
 - `PLANNING → IN_PROGRESS` requires a different session than the one that wrote the plan (isolation rule).
-- `DONE → VERIFIED` requires architect role.
+- `DONE → VERIFIED` requires architect role and a different session than the one that moved the ticket to `DONE`.
 - `--dry-run` prints whether the transition would advance or be blocked; it never changes ticket status and never writes a transition log row.
 - `--explain` prints current state, target state, allowed/blocked result, plan guard details when relevant, and manual hints (`tkt man advance`, `tkt man state-machine`).
 - `--dry-run` and `--explain` cannot be used together.
-- `--force` bypasses role and isolation checks but permanently records a violation in the audit log for real transitions. In dry-run/explain mode, it shows force effect without writing.
+- `--force` bypasses role, isolation and tier checks but permanently records a violation in the audit log for real transitions. In dry-run/explain mode, it shows force effect without writing.
 - `--to` can target any valid state; use with care since skipping states may violate workflow rules.
 - Tickets can be moved to `CANCELED` from any state; `CANCELED → TODO` is the only reverse path without `--force`.
 - Orchestrator sessions cannot advance tickets directly: `--as <session-name>` is required and delegates the transition to a named architect or implementer session. `--as` is rejected for non-orchestrator sessions.

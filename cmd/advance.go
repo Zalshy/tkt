@@ -133,16 +133,6 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 
 		fromStatus := t.Status
 
-		// Resolve the target state for output (mirrors what Execute does internally).
-		displayTo := toStatus
-		if displayTo == "" {
-			displayTo, err = state.NextState(fromStatus)
-			if err != nil {
-				errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
-				continue
-			}
-		}
-
 		if advanceDryRun || advanceExplain {
 			check, err := state.Check(ticketID, toStatus, sess, database, advanceForce)
 			if err != nil {
@@ -158,7 +148,7 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 		// Execute the transition.
 		if err := state.Execute(ticketID, toStatus, note, sess, database, advanceForce); err != nil {
 			errText := err.Error()
-			if !advanceForce && (strings.Contains(errText, "requires role") || strings.Contains(errText, "requires a different session")) {
+			if !advanceForce && (strings.Contains(errText, "requires role") || strings.Contains(errText, "requires a different session") || strings.Contains(errText, "needs an approved plan")) {
 				errs = append(errs, fmt.Sprintf("#%s: %s; --force overrides and is recorded", ticketID, errText))
 				continue
 			}
@@ -166,9 +156,14 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 			continue
 		}
 
-		// Success — print the transition output.
+		// Success — print the transition output, with the state the ticket is in now.
+		moved, err := ticket.GetByID(ticketID, database)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
+			continue
+		}
 		numericID := strings.TrimPrefix(ticketID, "#")
-		fmt.Fprintf(out, "#%s  %s → %s\n", numericID, fromStatus, displayTo)
+		fmt.Fprintf(out, "#%s  %s → %s\n", numericID, fromStatus, moved.Status)
 
 		// Advisory dependency warning — informational only, never blocks.
 		numericIDInt, _ := strconv.ParseInt(numericID, 10, 64)

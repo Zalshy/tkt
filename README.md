@@ -138,7 +138,8 @@ tkt monitor                         Read-only TUI dashboard (auto-refreshes ever
 ## Ticket lifecycle
 
 ```
-TODO → PLANNING → IN_PROGRESS → DONE → VERIFIED → ARCHIVED
+TODO → IN_PROGRESS → DONE → VERIFIED → ARCHIVED
+  └→ PLANNING ┘   (required for critical tickets)
 ```
 
 ### The PLANNING step

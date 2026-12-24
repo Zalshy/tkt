@@ -547,7 +547,7 @@ func TestE2E(t *testing.T) {
 		createSession(t, dir, "implementer")
 		createTicket(t, dir, "Plan editor test")
 		// Advance to PLANNING
-		advanceTicket(t, dir, "1", "moving to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "moving to planning")
 		// Run tkt plan 1 with EDITOR=true (exits 0, writes nothing)
 		cmd := exec.Command(tktBin, "plan", "1")
 		cmd.Dir = dir
@@ -578,7 +578,7 @@ func TestE2E(t *testing.T) {
 		createTicket(t, dir, "Lifecycle ticket")
 
 		// TODO → PLANNING (implementer)
-		advanceTicket(t, dir, "1", "starting planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "starting planning")
 
 		// Write a plan (EDITOR=true writes nothing, so we need to inject a plan directly)
 		// Use EDITOR with a shell command that writes content to the temp file
@@ -628,7 +628,7 @@ func TestE2E(t *testing.T) {
 		}
 
 		// TODO → PLANNING
-		advanceTicket(t, dir, "1", "moving to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "moving to planning")
 
 		// Assert status == PLANNING
 		if s := ticketStatus(t, dir, 1); s != "PLANNING" {
@@ -691,7 +691,7 @@ func TestE2E(t *testing.T) {
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
 		createTicket(t, dir, "Role violation ticket")
-		advanceTicket(t, dir, "1", "to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "to planning")
 
 		// Inject plan directly
 		injectPlan(t, dir, 1)
@@ -728,7 +728,7 @@ func TestE2E(t *testing.T) {
 		}
 
 		// TODO → PLANNING (with the architect session)
-		advanceTicket(t, dir, "1", "to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "to planning")
 		injectPlan(t, dir, 1)
 
 		// Now switch to implementer to pass role check, then back to SAME architect.
@@ -754,7 +754,7 @@ func TestE2E(t *testing.T) {
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
 		createTicket(t, dir, "Force advance ticket")
-		advanceTicket(t, dir, "1", "to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "to planning")
 		injectPlan(t, dir, 1)
 
 		// Implementer tries PLANNING → IN_PROGRESS with --force
@@ -793,7 +793,7 @@ func TestE2E(t *testing.T) {
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
 		createTicket(t, dir, "No plan ticket")
-		advanceTicket(t, dir, "1", "to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "to planning")
 
 		// Switch to architect and try to advance without submitting a plan
 		createSession(t, dir, "architect")
@@ -868,7 +868,7 @@ func TestE2E(t *testing.T) {
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
 		createTicket(t, dir, "Transition log ticket")
-		advanceTicket(t, dir, "1", "advancing to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "advancing to planning")
 		showOut, _, code := run(t, dir, "show", "1")
 		if code != 0 {
 			t.Fatalf("show failed: exit %d", code)
@@ -1359,11 +1359,11 @@ func TestE2E(t *testing.T) {
 		createSession(t, dir, "architect")
 		createTicket(t, dir, "Ticket one")
 		createTicket(t, dir, "Ticket two")
-		stdout, stderr, code := run(t, dir, "advance", "1,2", "--note", "to planning")
+		stdout, stderr, code := run(t, dir, "advance", "1,2", "--note", "start")
 		if code != 0 {
 			t.Fatalf("advance multi-id failed: stdout=%q stderr=%q", stdout, stderr)
 		}
-		if !strings.Contains(stdout, "#1  TODO → PLANNING") || !strings.Contains(stdout, "#2  TODO → PLANNING") {
+		if !strings.Contains(stdout, "#1  TODO → IN_PROGRESS") || !strings.Contains(stdout, "#2  TODO → IN_PROGRESS") {
 			t.Fatalf("missing multi-id transition output: %q", stdout)
 		}
 	})
@@ -1377,7 +1377,7 @@ func TestE2E(t *testing.T) {
 		if code == 0 {
 			t.Fatalf("expected partial failure exit, stdout=%q stderr=%q", stdout, stderr)
 		}
-		if ticketStatus(t, dir, 1) != "PLANNING" {
+		if ticketStatus(t, dir, 1) != "IN_PROGRESS" {
 			t.Fatalf("expected valid ticket to advance despite partial failure, got %s", ticketStatus(t, dir, 1))
 		}
 		if strings.Count(stderr, "\n") != 1 || !strings.Contains(stderr, "#999") {
@@ -1415,7 +1415,7 @@ func TestE2E(t *testing.T) {
 				initProject(t, dir)
 				createSession(t, dir, "implementer")
 				createTicket(t, dir, "Plan ticket")
-				advanceTicket(t, dir, "1", "into planning")
+				advanceTicketTo(t, dir, "1", "PLANNING", "into planning")
 				stdout, stderr, code := tc.runCmd(t, dir)
 				if code != 0 {
 					t.Fatalf("plan failed: stdout=%q stderr=%q", stdout, stderr)
@@ -2095,7 +2095,7 @@ func TestOrchestratorSession(t *testing.T) {
 		// Setup: create ticket and move to PLANNED
 		run(t, dir, "session", "--role", "implementer", "--name", "setup-impl")
 		createTicket(t, dir, "Delegation test ticket")
-		advanceTicket(t, dir, "1", "planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "planning")
 		if _, stderr, code := run(t, dir, "plan", "1", "--body", "test plan"); code != 0 {
 			t.Fatalf("plan failed: %q", stderr)
 		}
@@ -2244,7 +2244,7 @@ func TestJSONOutputCommands(t *testing.T) {
 	initProject(t, dir)
 	createSession(t, dir, "architect")
 	createTicket(t, dir, "JSON ticket")
-	advanceTicket(t, dir, "1", "planning")
+	advanceTicketTo(t, dir, "1", "PLANNING", "planning")
 	stdout, stderr, code := run(t, dir, "plan", "1", "--body", "json plan")
 	if code != 0 {
 		t.Fatalf("plan failed: stdout=%q stderr=%q", stdout, stderr)
@@ -2368,7 +2368,7 @@ func TestAdvanceDryRunExplain(t *testing.T) {
 		t.Fatalf("dry-run mutated state/log: status=%s logCount=%d", status, logCount)
 	}
 
-	advanceTicket(t, dir, "1", "planning")
+	advanceTicketTo(t, dir, "1", "PLANNING", "planning")
 	createSession(t, dir, "architect")
 	stdout, stderr, code = run(t, dir, "advance", "1", "--explain")
 	if code == 0 {
@@ -2420,7 +2420,7 @@ func TestSmallOutput(t *testing.T) {
 		{"show", []string{"show", "1"}, 0, 0},
 		{"list", []string{"list"}, 0, 0},
 		{"batch", []string{"batch"}, 0, 0},
-		{"successful advance", []string{"advance", "1", "--note", "start"}, 0, 1},
+		{"successful advance", []string{"advance", "1", "--to", "PLANNING", "--note", "start"}, 0, 1},
 		{"refused advance", []string{"advance", "1", "--note", "go"}, 1, 2},
 		{"refused dry run", []string{"advance", "1", "--dry-run"}, 1, 2},
 		{"unknown flag", []string{"list", "--wat"}, 1, 2},
@@ -2443,5 +2443,53 @@ func TestSmallOutput(t *testing.T) {
 				t.Errorf("%d lines, want 1 to %d: %q", n, tc.maxLines, out)
 			}
 		})
+	}
+}
+
+// TestWholeFlow walks a standard and a critical ticket to VERIFIED with two sessions.
+func TestWholeFlow(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+
+	createSession(t, dir, "architect")
+	_, arch := latestSession(t, dir)
+	createSession(t, dir, "implementer")
+	_, impl := latestSession(t, dir)
+
+	for _, step := range []struct {
+		as   string
+		args []string
+		exit int
+		want string // part of stdout, or of stderr when exit is not 0
+	}{
+		{arch, []string{"new", "Standard work"}, 0, "#1"},
+		{arch, []string{"new", "Risky work", "--tier", "critical"}, 0, "#2"},
+
+		{impl, []string{"advance", "1", "--note", "start"}, 0, "#1  TODO → IN_PROGRESS"},
+		{impl, []string{"advance", "1", "--note", "built"}, 0, "#1  IN_PROGRESS → DONE"},
+		{impl, []string{"advance", "1", "--note", "fine"}, 1, "requires role 'architect'"},
+		{arch, []string{"advance", "1", "--note", "checked"}, 0, "#1  DONE → VERIFIED"},
+
+		{impl, []string{"advance", "2", "--to", "IN_PROGRESS", "--note", "start"}, 1,
+			"#2: tier 'critical' needs an approved plan: advance it to PLANNING first; --force overrides and is recorded"},
+		{impl, []string{"advance", "2", "--note", "start"}, 0, "#2  TODO → PLANNING"},
+		{arch, []string{"advance", "2", "--note", "go"}, 1, "plan required"},
+		{impl, []string{"plan", "2", "--body", "Do it carefully."}, 0, ""},
+		{impl, []string{"advance", "2", "--note", "go"}, 1, "requires a different session"},
+		{arch, []string{"advance", "2", "--note", "approved"}, 0, "#2  PLANNING → IN_PROGRESS"},
+		// The architect does the work here, so may not verify it.
+		{arch, []string{"advance", "2", "--note", "built", "--force"}, 0, "#2  IN_PROGRESS → DONE"},
+		{arch, []string{"advance", "2", "--note", "fine"}, 1, "requires a different session"},
+		{impl, []string{"advance", "2", "--note", "fine"}, 1, "requires role 'architect'"},
+		{arch, []string{"advance", "2", "--note", "checked", "--force"}, 0, "#2  DONE → VERIFIED"},
+	} {
+		stdout, stderr, code := run(t, dir, append([]string{"--session", step.as}, step.args...)...)
+		out := stdout
+		if step.exit != 0 {
+			out = stderr
+		}
+		if code != step.exit || !strings.Contains(out, step.want) {
+			t.Fatalf("%v: exit %d, stdout %q, stderr %q; want exit %d with %q", step.args, code, stdout, stderr, step.exit, step.want)
+		}
 	}
 }
