@@ -125,7 +125,7 @@ func Execute(ticketID string, to models.Status, note string, actor *models.Sessi
 		return errors.New(strings.Replace(err.Error(), "state.Check", "state.Execute", 1))
 	}
 	if !pre.result.Allowed {
-		return fmt.Errorf("state.Execute: %s", pre.result.Reason)
+		return errors.New(pre.result.Reason)
 	}
 	normalizedID := pre.result.TicketID
 	t := pre.ticket

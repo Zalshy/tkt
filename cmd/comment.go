@@ -105,7 +105,6 @@ func runComment(cmd *cobra.Command, args []string) error {
 		for _, e := range errs {
 			fmt.Fprintf(os.Stderr, "  %s\n", e)
 		}
-		cmd.SilenceErrors = true
 		return fmt.Errorf("")
 	}
 

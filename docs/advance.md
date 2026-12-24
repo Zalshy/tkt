@@ -23,6 +23,7 @@ tkt advance <id> --note "<note>" [flags]
 
 ## Notes / Behaviour
 
+- A successful transition prints one line per ticket (`#5  TODO → IN_PROGRESS`), plus one warning line if dependencies are open. A refused ticket prints one line with the reason, and the exit code is non-zero.
 - `--note` is required on real transitions; `--dry-run` and `--explain` do not require a note because they do not write a log row.
 - Use exactly one note source: `--note`, `--note-file`, or `--note-stdin`.
 - Prefer file/stdin for multiline markdown so backticks, `$()`, and quotes are preserved by the shell.

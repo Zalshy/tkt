@@ -134,13 +134,10 @@ func runSessionShow(cmd *cobra.Command) error {
 	s, err := session.LoadActive(root, database)
 	if err != nil {
 		if errors.Is(err, session.ErrNoSession) {
-			// This is a help message, not a command error. We print to stdout then
-			// return a sentinel empty error. cobra treats any non-nil error from RunE
-			// as exit 1. Setting SilenceErrors suppresses the redundant "Error: "
-			// prefix that cobra would otherwise prepend to the empty string.
+			// This is a help message, not a command error: print to stdout and
+			// return an empty error, which only sets exit 1.
 			fmt.Fprintln(cmd.OutOrStdout(), "No active session. Run: tkt session --role architect")
 			fmt.Fprintln(cmd.OutOrStdout(), "                   or: tkt session --role implementer")
-			cmd.SilenceErrors = true
 			return fmt.Errorf("")
 		}
 		if errors.Is(err, session.ErrExpiredSession) {

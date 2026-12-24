@@ -4,7 +4,7 @@ import "github.com/zalshy/tkt/internal/models"
 
 // ANSI escape codes — foreground colors and reset.
 // spec §9: use ANSI codes directly for phases 1-5; no lipgloss.
-const (
+var (
 	Reset  = "\033[0m"
 	Dim    = "\033[2m"
 	Gray   = "\033[90m"
@@ -15,6 +15,11 @@ const (
 	Red    = "\033[31m"
 	Purple = "\033[35m"
 )
+
+// DisableColors turns every colour code into the empty string, for plain-text output.
+func DisableColors() {
+	Reset, Dim, Gray, Blue, Amber, Cyan, Green, Red, Purple = "", "", "", "", "", "", "", "", ""
+}
 
 // Colorize wraps text with the given ANSI color code and appends Reset.
 func Colorize(text, color string) string {

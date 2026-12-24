@@ -3,7 +3,6 @@ package cmd
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 
@@ -122,6 +121,7 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 
 	out := cmd.OutOrStdout()
 	var errs []string
+	blocked := false
 
 	for _, ticketID := range ids {
 		// Load the ticket to capture the from-state before Execute.
@@ -150,9 +150,8 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 				continue
 			}
 			output.WriteAdvanceCheck(out, check, advanceExplain)
-			if !check.Allowed {
-				errs = append(errs, fmt.Sprintf("#%s: %s", ticketID, check.Reason))
-			}
+			// The check output already gives the reason.
+			blocked = blocked || !check.Allowed
 			continue
 		}
 
@@ -160,7 +159,7 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 		if err := state.Execute(ticketID, toStatus, note, sess, database, advanceForce); err != nil {
 			errText := err.Error()
 			if !advanceForce && (strings.Contains(errText, "requires role") || strings.Contains(errText, "requires a different session")) {
-				errs = append(errs, fmt.Sprintf("#%s: %s\nUse --force to override (violation will be recorded)", ticketID, errText))
+				errs = append(errs, fmt.Sprintf("#%s: %s; --force overrides and is recorded", ticketID, errText))
 				continue
 			}
 			errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
@@ -170,8 +169,6 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 		// Success — print the transition output.
 		numericID := strings.TrimPrefix(ticketID, "#")
 		fmt.Fprintf(out, "#%s  %s → %s\n", numericID, fromStatus, displayTo)
-		fmt.Fprintf(out, "Session: %s\n", sess.ID)
-		fmt.Fprintf(out, "Note: %q\n", note)
 
 		// Advisory dependency warning — informational only, never blocks.
 		numericIDInt, _ := strconv.ParseInt(numericID, 10, 64)
@@ -184,23 +181,21 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 				}
 			}
 			if len(unresolved) > 0 {
-				fmt.Fprintf(out, "\nWarning: #%s has %d unresolved %s\n",
-					numericID, len(unresolved), output.Plural(len(unresolved), "dependency", "dependencies"))
-				for _, d := range unresolved {
-					fmt.Fprintf(out, "  ○ #%d   %s\n", d.ID, d.Status)
+				list := make([]string, len(unresolved))
+				for i, d := range unresolved {
+					list[i] = fmt.Sprintf("#%d %s", d.ID, d.Status)
 				}
-				fmt.Fprintf(out, "\nTransition recorded. Resolve dependencies before implementation begins.\n")
+				fmt.Fprintf(out, "Warning: #%s has %d unresolved %s: %s\n",
+					numericID, len(unresolved), output.Plural(len(unresolved), "dependency", "dependencies"), strings.Join(list, ", "))
 			}
 		}
 	}
 
-	if len(errs) > 0 {
-		fmt.Fprintf(os.Stderr, "%d error(s):\n", len(errs))
-		for _, e := range errs {
-			fmt.Fprintf(os.Stderr, "  %s\n", e)
-		}
-		cmd.SilenceErrors = true
-		return fmt.Errorf("")
+	for _, e := range errs {
+		fmt.Fprintln(cmd.ErrOrStderr(), e)
+	}
+	if blocked || len(errs) > 0 {
+		return errors.New("")
 	}
 
 	return nil

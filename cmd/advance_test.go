@@ -37,7 +37,7 @@ func runAdvanceInDir(t *testing.T, dir string, args []string, setupFlags func())
 		advanceAs = savedAs
 		advanceCmd.SetOut(nil)
 		advanceCmd.SetIn(nil)
-		advanceCmd.SilenceErrors = false
+		advanceCmd.SetErr(nil)
 	}()
 
 	rootDir = dir
@@ -121,14 +121,23 @@ func TestAdvance_NoteFilePreservesMarkdown(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := runAdvanceInDir(t, dir, []string{id}, func() {
+	_, err := runAdvanceInDir(t, dir, []string{id}, func() {
 		advanceNoteFile = path
 	})
 	if err != nil {
 		t.Fatalf("runAdvance: %v", err)
 	}
-	if !strings.Contains(out, fmt.Sprintf("Note: %q", body)) {
-		t.Fatalf("output missing preserved note: %q", out)
+	database, err := db.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	var stored string
+	if err := database.QueryRow("SELECT body FROM ticket_log WHERE ticket_id = ? AND kind = 'transition'", id).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != body {
+		t.Fatalf("stored note = %q, want %q", stored, body)
 	}
 }
 
@@ -268,21 +277,13 @@ func TestAdvance_Success(t *testing.T) {
 		t.Fatalf("runAdvance: %v", err)
 	}
 
-	// Output must contain the transition line.
-	wantTransition := fmt.Sprintf("#%s  TODO → PLANNING", id)
-	if !strings.Contains(out, wantTransition) {
-		t.Errorf("expected %q in output, got: %q", wantTransition, out)
-	}
-	if !strings.Contains(out, "Session: impl-test-0001") {
-		t.Errorf("expected 'Session: impl-test-0001' in output, got: %q", out)
-	}
-	if !strings.Contains(out, `Note: "starting work"`) {
-		t.Errorf(`expected 'Note: "starting work"' in output, got: %q`, out)
+	if want := fmt.Sprintf("#%s  TODO → PLANNING\n", id); out != want {
+		t.Errorf("output = %q, want %q", out, want)
 	}
 }
 
 // TestAdvance_RoleViolation verifies that a role violation without --force prints
-// the §7 error format to stderr and returns an empty sentinel error (exit 1).
+// one line to stderr and returns an empty error (exit 1).
 func TestAdvance_RoleViolation(t *testing.T) {
 	dir := t.TempDir()
 	if err := runInitInDir(t, dir); err != nil {
@@ -297,22 +298,18 @@ func TestAdvance_RoleViolation(t *testing.T) {
 	// We also need a log entry so Execute can find the submitter; without one it falls
 	// back to created_by. The ticket was created with "seed-session" so the isolation
 	// check uses that, but the role check fires first.
-	_ = id
-
+	var stderr bytes.Buffer
 	_, err := runAdvanceInDir(t, dir, []string{id}, func() {
 		advanceNote = "approve"
+		advanceCmd.SetErr(&stderr)
 	})
-	// We expect a non-nil sentinel error (empty string) — same pattern as session no-session.
-	if err == nil {
-		t.Fatal("expected sentinel error for role violation, got nil")
+	if err == nil || err.Error() != "" {
+		t.Fatalf("err = %v, want an empty error", err)
 	}
-	if err.Error() != "" {
-		t.Errorf("expected empty sentinel error, got: %v", err)
+	want := fmt.Sprintf("#%s: transition PLANNING → IN_PROGRESS requires role 'architect', session impl-test-0002 has role 'implementer' (effective: 'implementer'); --force overrides and is recorded\n", id)
+	if stderr.String() != want {
+		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
-
-	// SilenceErrors was set; the real message went to stderr (we cannot easily capture
-	// os.Stderr in this test harness). We verify the command returned the sentinel.
-	// A more thorough test could redirect os.Stderr before the call.
 }
 
 // TestAdvance_DependencyWarning verifies that after a successful transition, an advisory
@@ -344,12 +341,12 @@ func TestAdvance_DependencyWarning(t *testing.T) {
 		t.Fatalf("runAdvance: %v", err)
 	}
 
-	wantWarning := fmt.Sprintf("Warning: #%s has 1 unresolved dependency", bID)
+	wantWarning := fmt.Sprintf("Warning: #%s has 1 unresolved dependency: #%s TODO\n", bID, aID)
 	if !strings.Contains(out, wantWarning) {
 		t.Errorf("expected %q in output, got: %q", wantWarning, out)
 	}
-	if !strings.Contains(out, "Transition recorded.") {
-		t.Errorf("expected 'Transition recorded.' in output, got: %q", out)
+	if n := strings.Count(out, "\n"); n != 2 {
+		t.Errorf("want the transition and one warning line, got: %q", out)
 	}
 }
 

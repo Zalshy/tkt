@@ -86,7 +86,7 @@ func ValidateTransition(
 		}
 		allowedStr := strings.Join(roleStrs, "/")
 		violations = append(violations, fmt.Sprintf(
-			"transition %s → %s requires role '%s'\nCurrent session %s has role '%s' (effective: '%s')",
+			"transition %s → %s requires role '%s', session %s has role '%s' (effective: '%s')",
 			from, to, allowedStr, actor.Name, actor.Role, actor.EffectiveRole,
 		))
 	}
@@ -95,12 +95,12 @@ func ValidateTransition(
 	if found.RequiresDifferentSession {
 		if submitter == nil {
 			violations = append(violations, fmt.Sprintf(
-				"transition %s → %s requires a different session than the one that submitted\nSubmitted by: (unknown)  (cannot verify)",
+				"transition %s → %s requires a different session than the one that submitted (Submitted by: unknown, cannot verify)",
 				from, to,
 			))
 		} else if actor.Name == submitter.Name {
 			violations = append(violations, fmt.Sprintf(
-				"transition %s → %s requires a different session than the one that submitted\nSubmitted by: %s  (you)",
+				"transition %s → %s requires a different session than the one that submitted (Submitted by: %s, you)",
 				from, to, submitter.Name,
 			))
 		}

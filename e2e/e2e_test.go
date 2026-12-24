@@ -1,18 +1,16 @@
-//go:build e2e
-
 // Package e2e contains end-to-end tests for the tkt binary.
 // These tests build and invoke the real tkt binary via os/exec to verify
 // flag parsing, cobra wiring, output format, and exit codes together.
 //
 // Windows is not supported: the EDITOR stub relies on POSIX executables.
 //
-// Run with: make e2e
-// Or:       go test -tags e2e -v ./e2e/...
+// They run with go test ./... and are skipped under -short; make e2e runs them verbosely.
 package e2e
 
 import (
 	"database/sql"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -22,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	// Not used: importing it makes the test cache notice changes to the built binary.
+	_ "github.com/zalshy/tkt/cmd"
 	_ "modernc.org/sqlite"
 )
 
@@ -36,9 +36,10 @@ func projectRoot() string {
 
 // TestMain builds the binary once before running all tests.
 func TestMain(m *testing.M) {
-	if runtime.GOOS == "windows" {
-		fmt.Fprintln(os.Stderr, "e2e tests are not supported on Windows (EDITOR stub requires POSIX sh)")
-		os.Exit(1)
+	flag.Parse()
+	if testing.Short() || runtime.GOOS == "windows" {
+		fmt.Println("e2e tests skipped: -short, or Windows (EDITOR stub requires POSIX sh)")
+		return
 	}
 
 	bin, err := buildBinary()
@@ -47,7 +48,9 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	tktBin = bin
-	os.Exit(m.Run())
+	code := m.Run()
+	os.RemoveAll(filepath.Dir(bin))
+	os.Exit(code)
 }
 
 // buildBinary compiles the tkt binary into a temp directory.
@@ -1377,7 +1380,7 @@ func TestE2E(t *testing.T) {
 		if ticketStatus(t, dir, 1) != "PLANNING" {
 			t.Fatalf("expected valid ticket to advance despite partial failure, got %s", ticketStatus(t, dir, 1))
 		}
-		if !strings.Contains(stderr, "1 error(s)") || !strings.Contains(stderr, "#999") {
+		if strings.Count(stderr, "\n") != 1 || !strings.Contains(stderr, "#999") {
 			t.Fatalf("partial failure stderr missing details: %q", stderr)
 		}
 	})
@@ -1455,8 +1458,9 @@ func TestE2E(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("advance --note-file failed: stdout=%q stderr=%q", stdout, stderr)
 		}
-		if !strings.Contains(stdout, fmt.Sprintf("Note: %q", markdown)) {
-			t.Fatalf("advance output missing preserved note: %q", stdout)
+		showOut, _, _ = run(t, dir, "show", "1")
+		if strings.Count(showOut, markdown) < 2 {
+			t.Fatalf("show missing preserved note: %q", showOut)
 		}
 	})
 
@@ -2149,7 +2153,6 @@ func TestOrchestratorSession(t *testing.T) {
 		run(t, dir, "session", "--end")
 		// Register orch-wrong session (orchestrator role — invalid delegation target)
 		run(t, dir, "session", "--role", "orchestrator", "--name", "orch-wrong")
-		run(t, dir, "session", "--end")
 		// Start main orchestrator
 		run(t, dir, "session", "--role", "orchestrator", "--name", "orch-main2")
 		stdout, stderr, exitCode := run(t, dir, "advance", "1", "--as", "orch-wrong", "--note", "x")
@@ -2157,7 +2160,7 @@ func TestOrchestratorSession(t *testing.T) {
 			t.Fatalf("expected non-zero exit for --as wrong-role session, got 0: stdout=%q", stdout)
 		}
 		combined := stdout + stderr
-		if !strings.Contains(combined, "cannot delegate") && !strings.Contains(combined, "role") {
+		if !strings.Contains(combined, "cannot delegate") {
 			t.Errorf("expected delegation role error in output, got: %q", combined)
 		}
 	})
@@ -2398,5 +2401,47 @@ func TestStatsWindow(t *testing.T) {
 	_, stderr, code = run(t, dir, "stats", "--window", "7d", "--since", "2026-04-01")
 	if code == 0 || !strings.Contains(stderr, "--window cannot be combined") {
 		t.Fatalf("expected window conflict: code=%d stderr=%q", code, stderr)
+	}
+}
+
+// TestSmallOutput checks what an agent reads through a pipe: no colour codes and short answers.
+func TestSmallOutput(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+	createSession(t, dir, "implementer")
+	createTicket(t, dir, "Small output")
+
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		exit     int
+		maxLines int // 0 means no limit
+	}{
+		{"show", []string{"show", "1"}, 0, 0},
+		{"list", []string{"list"}, 0, 0},
+		{"batch", []string{"batch"}, 0, 0},
+		{"successful advance", []string{"advance", "1", "--note", "start"}, 0, 1},
+		{"refused advance", []string{"advance", "1", "--note", "go"}, 1, 2},
+		{"refused dry run", []string{"advance", "1", "--dry-run"}, 1, 2},
+		{"unknown flag", []string{"list", "--wat"}, 1, 2},
+		{"missing argument", []string{"advance"}, 1, 2},
+		{"missing required flag", []string{"role", "create", "scribe"}, 1, 2},
+		{"exclusive flags", []string{"session", "--role", "architect", "--end"}, 1, 2},
+		{"unknown command", []string{"shw"}, 1, 2},
+		{"missing ticket", []string{"show", "99"}, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout, stderr, code := run(t, dir, tc.args...)
+			out := stdout + stderr
+			if code != tc.exit {
+				t.Fatalf("exit = %d, want %d: %q", code, tc.exit, out)
+			}
+			if strings.Contains(out, "\x1b") {
+				t.Errorf("escape codes in %q", out)
+			}
+			if n := strings.Count(out, "\n"); tc.maxLines > 0 && (n == 0 || n > tc.maxLines) {
+				t.Errorf("%d lines, want 1 to %d: %q", n, tc.maxLines, out)
+			}
+		})
 	}
 }
