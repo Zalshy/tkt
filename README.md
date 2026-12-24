@@ -132,7 +132,7 @@ tkt role create/list/delete         Manage custom roles
 tkt doc add/update/list/read/archive  Manage documents
 tkt doc add <slug> --body/--stdin/--file  Create a document non-interactively
 tkt search <query>                  Substring search across ticket titles and descriptions
-tkt log <id> --tokens N             Record token/tool/duration usage against a ticket
+tkt log <id> --tokens/--input/--output N [--model name] [--turns N]  Record usage on a ticket
 tkt stats [--window 7d] [--json]    Show activity-based project statistics
 tkt archive <id>                    Archive a VERIFIED ticket (terminal state)
 tkt cleanup                         Expire stale sessions and run maintenance
