@@ -192,9 +192,13 @@ func (s *scanner) push(remote string, stdin io.Reader) error {
 		if len(f) != 4 {
 			return errors.New("unexpected pre-push input")
 		}
-		local, old := f[1], f[3]
+		local, ref, old := f[1], f[2], f[3]
 		if strings.Trim(local, "0") == "" {
 			continue // deletion
+		}
+		// Before rev-list: a new name is published even without a new commit.
+		for _, kind := range s.kinds(ref, true) {
+			s.hits = append(s.hits, "ref name: "+kind)
 		}
 		if err := s.tags(local); err != nil {
 			return err
