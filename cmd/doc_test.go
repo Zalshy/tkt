@@ -81,6 +81,9 @@ func TestDocCommands(t *testing.T) {
 		{docListCmd, nil, "", "#1  Sessions\n#2  Both\n#3  日本語\n"},
 		{docReadCmd, nil, "login-design", "# Sessions\n\nnewer\n"},
 		{docListCmd, map[string]string{"archived": "true"}, "", "No archived documents: archive one with tkt doc archive <id>.\n"},
+		// The highest number is archived: it must not be given out again.
+		{docArchiveCmd, nil, "3", "archived: docs/archived/003-doc.md\n"},
+		{docAddCmd, map[string]string{"body": "x"}, "After", "created #4  \"After\"\n"},
 	}
 	for i, step := range steps {
 		var args []string
