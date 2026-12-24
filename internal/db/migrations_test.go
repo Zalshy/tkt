@@ -121,8 +121,8 @@ func TestMigration_FreshDB(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 }
 
@@ -152,8 +152,8 @@ func TestMigration_V2ToV3(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	// Assert the seeded ticket row survived.
@@ -180,8 +180,8 @@ func TestMigration_Idempotency(t *testing.T) {
 	if err := db1.QueryRow(`SELECT version FROM schema_version`).Scan(&v1); err != nil {
 		t.Fatalf("schema_version after first Open: %v", err)
 	}
-	if v1 != 21 {
-		t.Errorf("schema_version after first Open = %d, want 21", v1)
+	if v1 != 22 {
+		t.Errorf("schema_version after first Open = %d, want 22", v1)
 	}
 	db1.Close()
 
@@ -195,8 +195,8 @@ func TestMigration_Idempotency(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&v2); err != nil {
 		t.Fatalf("schema_version after second Open: %v", err)
 	}
-	if v2 != 21 {
-		t.Errorf("schema_version after second Open = %d, want 21", v2)
+	if v2 != 22 {
+		t.Errorf("schema_version after second Open = %d, want 22", v2)
 	}
 }
 
@@ -210,8 +210,8 @@ func TestMigration_V4_RolesTableSeeded(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	// Assert exactly 4 rows in roles (architect, implementer, monitor, orchestrator).
@@ -323,8 +323,8 @@ func TestMigration_V7_FreshDB(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	var name string
@@ -466,8 +466,8 @@ func TestMigration_V7_Backfill(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	var count int
@@ -632,8 +632,8 @@ func TestMigration_V8_DeletesUsageRows(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	// Assert all usage rows were deleted (V8) and are absent from the final ticket_log.
@@ -710,8 +710,8 @@ func TestMigration_V9_FreshDB(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	// V10 renamed ticket_log_new to ticket_log — the _new table must not exist.
@@ -861,8 +861,8 @@ func TestMigration_V9_Backfill(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	// After V10, ticket_log_new must not exist.
@@ -1039,8 +1039,8 @@ func TestMigration_V10_DropRenameRebuild(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	// Assert ticket_log_new does NOT exist (V10 renamed it to ticket_log).
@@ -1200,8 +1200,8 @@ func TestMigration_V11_Backfill(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	// After V12, ticket_dependencies_new is gone (renamed to ticket_dependencies).
@@ -1292,8 +1292,8 @@ func TestMigration_V12_DropRenameRebuild(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	// ticket_dependencies_new must NOT exist after V12 (renamed to ticket_dependencies).
@@ -1453,8 +1453,8 @@ func TestMigration_V12_Backfill(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	// ticket_dependencies_new must NOT exist.
@@ -1499,6 +1499,11 @@ func TestMigrateV19_ColumnAlreadyPresent(t *testing.T) {
 	if _, err := db1.Exec(`ALTER TABLE project_context DROP COLUMN audience`); err != nil {
 		t.Fatalf("drop V21 column: %v", err)
 	}
+	for _, column := range []string{"model", "turns", "input_tokens", "output_tokens", "done_for"} {
+		if _, err := db1.Exec(`ALTER TABLE ticket_usage DROP COLUMN ` + column); err != nil {
+			t.Fatalf("drop V22 column %s: %v", column, err)
+		}
+	}
 	db1.Close()
 
 	// Re-open — only V19 needs to run.
@@ -1514,8 +1519,8 @@ func TestMigrateV19_ColumnAlreadyPresent(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Errorf("schema_version = %d, want 21", version)
+	if version != 22 {
+		t.Errorf("schema_version = %d, want 22", version)
 	}
 
 	// Assert 'forced' column is present in ticket_log.

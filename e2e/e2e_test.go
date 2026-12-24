@@ -1509,7 +1509,7 @@ func TestE2E(t *testing.T) {
 		createSession(t, dir, "architect")
 		createTicket(t, dir, "Zero tokens")
 		_, stderr, code := run(t, dir, "log", "1", "--tokens", "0")
-		if code == 0 || !strings.Contains(stderr, "--tokens is required and must be > 0") {
+		if code == 0 || !strings.Contains(stderr, "the token total must be > 0") {
 			t.Fatalf("expected --tokens validation error, got code=%d stderr=%q", code, stderr)
 		}
 	})
@@ -2472,6 +2472,7 @@ func TestWholeFlow(t *testing.T) {
 		{arch, []string{"start", "1"}, 0, "--session impl-1 brief 1"},
 		{"impl-1", []string{"brief", "1"}, 0, "Files: cmd"},
 		{arch, []string{"edit", "1", "--title", "Late"}, 1, "only TODO"},
+		{"impl-1", []string{"log", "1", "--model", "small-model", "--turns", "12", "--input", "9000", "--output", "1000"}, 0, "logged 10,000 tokens"},
 		{"impl-1", []string{"advance", "1", "--note", "built"}, 0, "#1  IN_PROGRESS → DONE"},
 		{impl, []string{"advance", "1", "--note", "fine"}, 1, "requires role 'architect'"},
 		{arch, []string{"advance", "1", "--note", "checked"}, 0, "#1  DONE → VERIFIED"},
@@ -2488,6 +2489,7 @@ func TestWholeFlow(t *testing.T) {
 		{arch, []string{"advance", "2", "--note", "fine"}, 1, "requires a different session"},
 		{impl, []string{"advance", "2", "--note", "fine"}, 1, "requires role 'architect'"},
 		{arch, []string{"advance", "2", "--note", "checked", "--force"}, 0, "#2  DONE → VERIFIED"},
+		{arch, []string{"stats"}, 0, "implementer  small-model  direct  1        12     9,000  1,000"},
 	} {
 		stdout, stderr, code := run(t, dir, append([]string{"--session", step.as}, step.args...)...)
 		out := stdout
@@ -2497,6 +2499,40 @@ func TestWholeFlow(t *testing.T) {
 		if code != step.exit || !strings.Contains(out, step.want) {
 			t.Fatalf("%v: exit %d, stdout %q, stderr %q; want exit %d with %q", step.args, code, stdout, stderr, step.exit, step.want)
 		}
+	}
+}
+
+// TestLogTokenParts checks how the total and the parts of a usage entry fit together.
+func TestLogTokenParts(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+	createSession(t, dir, "implementer")
+	createSession(t, dir, "architect")
+	createTicket(t, dir, "Work")
+
+	for _, tc := range []struct {
+		flags string
+		want  string // part of stdout or stderr
+		ok    bool
+	}{
+		{"--input 90 --output 10", "logged 100 tokens", true},
+		{"--input 90", "logged 90 tokens", true},
+		{"--output 10 --for architect", "logged 10 tokens", true},
+		{"--tokens 100 --input 90 --output 10", "logged 100 tokens", true},
+		{"--tokens 50 --turns 3 --model small-model", "logged 50 tokens", true},
+		{"--tokens 99 --input 90 --output 10", "not the sum", false},
+		{"--input -1 --output 10", "must not be negative", false},
+		{"--tokens 5 --turns -1", "must not be negative", false},
+		{"--tokens 5 --for monitor", "invalid --for", false},
+		{"--turns 3", "must be > 0", false},
+	} {
+		stdout, stderr, code := run(t, dir, append([]string{"log", "1"}, strings.Fields(tc.flags)...)...)
+		if (code == 0) != tc.ok || !strings.Contains(stdout+stderr, tc.want) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want %q", tc.flags, code, stdout, stderr, tc.want)
+		}
+	}
+	if show, _, _ := run(t, dir, "show", "1"); !strings.Contains(show, "small-model  3 turns") || !strings.Contains(show, "90 input  10 output") {
+		t.Errorf("show: %q", show)
 	}
 }
 

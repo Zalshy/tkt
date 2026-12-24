@@ -322,6 +322,14 @@ WHERE kind = 'usage'
 	{
 		`ALTER TABLE project_context ADD COLUMN audience TEXT NOT NULL DEFAULT 'all'`,
 	},
+	// V22 — what a usage entry cost. NULL means not known.
+	{
+		`ALTER TABLE ticket_usage ADD COLUMN model TEXT`,
+		`ALTER TABLE ticket_usage ADD COLUMN turns INTEGER`,
+		`ALTER TABLE ticket_usage ADD COLUMN input_tokens INTEGER`,
+		`ALTER TABLE ticket_usage ADD COLUMN output_tokens INTEGER`,
+		`ALTER TABLE ticket_usage ADD COLUMN done_for TEXT`,
+	},
 }
 
 // verifyV8Backfill asserts that the number of rows inserted into ticket_usage

@@ -57,7 +57,14 @@ Metric-specific sections also use activity time:
 - `Cycle Time` — completion duration summary and trend
 - `Throughput` — completed tickets by day/week
 - `Resource Burn` — tokens, tools, duration, token trend, and type breakdown
+- `Cost per ticket` — average turns, input and output tokens per ticket, by role, model and flow
 - `Distribution` — counts by status, tier, and type
+
+## Cost per ticket
+
+One row per combination of role (`for`), model and flow; implementer rows come first. The flow is `planned` when the ticket was ever moved to `PLANNING`, else `direct`. The entries of a ticket in a row are added up first, then averaged over the tickets that have the value; `-` means that none has it.
+
+Entries with neither turns nor input nor output are left out and counted in one line. The filters apply as they do for `Resource Burn`. In the JSON output this is `cost_per_ticket`, with `rows` and `entries_left_out`; unknown averages are `null`.
 
 ## Notes / Behaviour
 
