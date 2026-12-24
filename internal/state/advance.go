@@ -111,7 +111,7 @@ func preflight(ticketID string, to models.Status, actor *models.Session, db *sql
 	return transitionPreflight{result: result, ticket: t, warn: warn}, nil
 }
 
-// Execute orchestrates a full state transition as a single atomic operation.
+// Execute performs a full state transition as a single atomic operation.
 // It is the ONLY function in the codebase allowed to write tickets.status.
 //
 // ticketID may have an optional "#" prefix ("42" or "#42").

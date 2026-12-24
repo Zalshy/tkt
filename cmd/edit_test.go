@@ -54,7 +54,7 @@ func TestEdit(t *testing.T) {
 		{name: "none", wantErr: "at least one"},
 		{name: "empty title", flags: []string{"--title", " "}, wantErr: "title is empty"},
 		{name: "implementer", role: "implementer", flags: []string{"--title", "New"}, wantErr: "needs an architect session, s1 is implementer"},
-		{name: "orchestrator", role: "orchestrator", flags: []string{"--title", "New"}, wantErr: "needs an architect session"},
+		{name: "monitor", role: "monitor", flags: []string{"--title", "New"}, wantErr: "needs an architect session"},
 		{name: "started", status: "PLANNING", flags: []string{"--title", "New"}, wantErr: "is PLANNING; only TODO"},
 	}
 	for _, tc := range tests {
