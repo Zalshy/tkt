@@ -2087,13 +2087,21 @@ func TestOrchestratorRemoved(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"session", "--role", "orchestrator"}, "invalid role"},
+		{[]string{"session", "--role", "orchestrator"}, "was a beta role that didn't make it in the end"},
+		{[]string{"session", "--role", "nosuchrole"}, "invalid role"},
 		{[]string{"advance", "1", "--as", "someone", "--note", "x"}, "unknown flag: --as"},
 	} {
 		stdout, stderr, code := run(t, dir, tt.args...)
 		if code == 0 || !strings.Contains(stdout+stderr, tt.want) {
 			t.Errorf("%v: exit %d, output %q, want %q", tt.args, code, stdout+stderr, tt.want)
 		}
+	}
+
+	if _, stderr, code := run(t, dir, "role", "create", "orchestrator", "--like", "architect"); code != 0 {
+		t.Fatalf("role create failed: %q", stderr)
+	}
+	if stdout, stderr, code := run(t, dir, "session", "--role", "orchestrator"); code != 0 {
+		t.Errorf("custom role orchestrator: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 

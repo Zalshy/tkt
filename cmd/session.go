@@ -81,6 +81,9 @@ func runSessionCreate(cmd *cobra.Command) error {
 		return fmt.Errorf("session: role check: %w", err)
 	}
 	if !ok {
+		if sessionRole == "orchestrator" {
+			return fmt.Errorf(`"orchestrator" was a beta role that didn't make it in the end. Use: tkt session --role architect`)
+		}
 		return fmt.Errorf("invalid role %q — not a registered role", sessionRole)
 	}
 
