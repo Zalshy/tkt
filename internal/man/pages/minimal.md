@@ -20,4 +20,4 @@ Critical rules:
 - `DONE -> VERIFIED` requires an architect-effective session different from the submitter.
 - Use `--force` only to record an explicit violation.
 
-Useful pages: `workflow`, `state-machine`, `new`, `plan`, `advance`, `list`, `show`, `stats`, `mcp`.
+Useful pages: `workflow`, `state-machine`, `new`, `plan`, `advance`, `list`, `show`, `stats`.

@@ -4,7 +4,7 @@
 
 A project-local CLI ticket system with role-based session isolation and a plan-first workflow. **Built for human + AI agent collaboration.**
 
-tkt is **LLM-CLI agnostic** — it ships an MCP server over stdio so any MCP-compatible tool (Claude Code, Claude Desktop, Cursor, Zed, or your own agent) can drive it without glue code.
+tkt is **LLM-CLI agnostic** — any agent that can run shell commands can drive it.
 
 <p align="center">
   <img src="assets/tkt_monitor_readme.gif" alt="tkt monitor" width="100%"/>
@@ -127,7 +127,6 @@ tkt stats [--window 7d] [--json]    Show activity-based project statistics
 tkt archive <id>                    Archive a VERIFIED ticket (terminal state)
 tkt cleanup                         Expire stale sessions and run maintenance
 tkt monitor                         Read-only TUI dashboard (auto-refreshes every 3s)
-tkt mcp                             Start MCP server (stdio transport)
 ```
 
 ## Built-in manuals
@@ -177,20 +176,6 @@ tkt stats --since 2026-04-01 --until 2026-04-25
 tkt stats --type feature --verified
 tkt stats --json
 ```
-
-## MCP server
-
-tkt ships a built-in MCP server over stdio, compatible with any MCP-capable LLM tool:
-
-```
-command:   tkt
-args:      ["mcp"]
-transport: stdio
-```
-
-Run `tkt init` in a project for the exact snippet to paste into your tool's config.
-
-The MCP server exposes read tools such as `tkt_list_tickets`, `tkt_show_ticket`, `tkt_search_tickets`, `tkt_stats` (including `window`), `tkt_list_man_pages`, and `tkt_read_man_page`, plus write/admin tools when not started with `--readonly`.
 
 ## Development setup
 

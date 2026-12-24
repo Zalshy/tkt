@@ -11,12 +11,9 @@
 package e2e
 
 import (
-	"bufio"
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1860,60 +1857,6 @@ func TestE2E(t *testing.T) {
 		}
 		if !strings.Contains(stdout, "Archive me") {
 			t.Fatalf("archived ticket missing from list --archived: %q", stdout)
-		}
-	})
-
-	t.Run("mcp_stdio_smoke", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-
-		cmd := exec.CommandContext(ctx, tktBin, "mcp", "--readonly")
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "HOME=/dev/null", "EDITOR=true")
-		stdin, err := cmd.StdinPipe()
-		if err != nil {
-			t.Fatalf("stdin pipe: %v", err)
-		}
-		stdoutPipe, err := cmd.StdoutPipe()
-		if err != nil {
-			t.Fatalf("stdout pipe: %v", err)
-		}
-		stderrPipe, err := cmd.StderrPipe()
-		if err != nil {
-			t.Fatalf("stderr pipe: %v", err)
-		}
-		if err := cmd.Start(); err != nil {
-			t.Fatalf("start mcp: %v", err)
-		}
-		defer cmd.Process.Kill()
-
-		requests := strings.Join([]string{
-			`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"e2e","version":"test"}}}`,
-			`{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`,
-			`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
-		}, "\n") + "\n"
-		if _, err := io.WriteString(stdin, requests); err != nil {
-			t.Fatalf("write mcp requests: %v", err)
-		}
-
-		scanner := bufio.NewScanner(stdoutPipe)
-		var lines []string
-		for scanner.Scan() {
-			line := scanner.Text()
-			lines = append(lines, line)
-			if strings.Contains(line, `"id":2`) {
-				break
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			t.Fatalf("read mcp stdout: %v", err)
-		}
-		combined := strings.Join(lines, "\n")
-		if !strings.Contains(combined, `"name":"tkt_list_tickets"`) || !strings.Contains(combined, `"name":"tkt_stats"`) {
-			stderrData, _ := io.ReadAll(stderrPipe)
-			t.Fatalf("tools/list missing expected tools. stdout=%q stderr=%q", combined, string(stderrData))
 		}
 	})
 

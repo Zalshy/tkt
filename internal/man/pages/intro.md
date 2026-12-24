@@ -2,7 +2,7 @@
 
 `tkt` is a project-local ticket CLI for human and AI-agent collaboration.
 
-Each project stores data in `.tkt/`. Work is organized as tickets, sessions, logs, context entries, project documents, and optional MCP tools.
+Each project stores data in `.tkt/`. Work is organized as tickets, sessions, logs, context entries, and project documents.
 
 Common start:
 
