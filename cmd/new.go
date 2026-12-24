@@ -31,7 +31,7 @@ func init() {
 	newCmd.Flags().StringVar(&newDescription, "description", "", "ticket description")
 	newCmd.Flags().StringVar(&newDescriptionFile, "description-file", "", "read ticket description from file")
 	newCmd.Flags().BoolVar(&newDescriptionStdin, "description-stdin", false, "read ticket description from stdin")
-	newCmd.Flags().StringVar(&newAfter, "after", "", "comma-separated dependency ticket IDs (e.g. 5,7)")
+	newCmd.Flags().StringVar(&newAfter, "after", "", "comma-separated dependency ticket IDs (e.g. 5,7); all must exist")
 	newCmd.Flags().StringVar(&newTier, "tier", "standard", "ticket tier (critical, standard, low)")
 	newCmd.Flags().StringVar(&newMainType, "type", "", "ticket type label (e.g. feature, bugfix, refactor)")
 	newCmd.Flags().IntVar(&newAttention, "attention", 0, "attention level 0-99 (0 = unset)")
@@ -75,11 +75,6 @@ func runNew(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	t, err := ticket.Create(args[0], description, newTier, sess, database, newMainType, newAttention)
-	if err != nil {
-		return fmt.Errorf("new: create: %w", err)
-	}
-
 	var depIDs []int64
 	if newAfter != "" {
 		parts, err := parseIDs(newAfter)
@@ -93,9 +88,22 @@ func runNew(cmd *cobra.Command, args []string) error {
 			}
 			depIDs = append(depIDs, n)
 		}
+		// Looked up before the ticket exists, so a wrong number creates nothing.
+		for _, raw := range parts {
+			if _, err := ticket.GetByID(raw, database); err != nil {
+				return fmt.Errorf("new: --after: %w", err)
+			}
+		}
+	}
 
+	t, err := ticket.Create(args[0], description, newTier, sess, database, newMainType, newAttention)
+	if err != nil {
+		return fmt.Errorf("new: create: %w", err)
+	}
+
+	if len(depIDs) > 0 {
 		if err := ticket.AddDependencies(t.ID, depIDs, database); err != nil {
-			return fmt.Errorf("new: --after: %w\nTicket #%d was created. Delete it with: tkt cancel #%d", err, t.ID, t.ID)
+			return fmt.Errorf("new: --after: %w\nTicket #%d was created without its dependencies. Add them with: tkt depends %d --on <ids>", err, t.ID, t.ID)
 		}
 	}
 

@@ -25,7 +25,7 @@ tkt new "<title>" [flags]
 - The title argument is required and must be quoted if it contains spaces.
 - Use exactly one description source: `--description`, `--description-file`, or `--description-stdin`.
 - Prefer file/stdin for multiline markdown so backticks, `$()`, and quotes are preserved by the shell.
-- `--after` records the listed ticket IDs as dependencies; the new ticket will not appear as ready until those dependencies reach VERIFIED.
+- `--after` records the listed ticket IDs as dependencies; the new ticket will not appear as ready until those dependencies reach VERIFIED. Every listed ticket must exist: if a number is wrong, no ticket is created.
 - `--tier` affects scheduling priority in `tkt batch`.
 - `--attention` is a 0-99 integer hint for urgency; 0 means unset.
 - New tickets start in TODO state.
