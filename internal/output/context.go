@@ -18,7 +18,11 @@ func RenderContext(c models.Context) string {
 	var b strings.Builder
 	b.WriteString(separator + "\n")
 	b.WriteString(fmt.Sprintf("Context #%d  ·  %s\n", c.ID, c.Title))
-	b.WriteString(fmt.Sprintf("%s  ·  %s\n", c.CreatedBy, c.CreatedAt.Format("2006-01-02 15:04")))
+	b.WriteString(fmt.Sprintf("%s  ·  %s", c.CreatedBy, c.CreatedAt.Format("2006-01-02 15:04")))
+	if c.Audience == models.AudienceArchitect {
+		b.WriteString("  ·  for architect")
+	}
+	b.WriteString("\n")
 	b.WriteString("\n")
 	b.WriteString(c.Body + "\n")
 	b.WriteString("\n")

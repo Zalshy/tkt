@@ -2469,7 +2469,8 @@ func TestWholeFlow(t *testing.T) {
 		{arch, []string{"edit", "1", "--description", "Files: cmd"}, 0, "#1 edited: description"},
 		{impl, []string{"edit", "1", "--title", "Mine"}, 1, "needs an architect session"},
 		{impl, []string{"start", "1"}, 1, "needs an architect session"},
-		{arch, []string{"start", "1"}, 0, "--session impl-1 show 1"},
+		{arch, []string{"start", "1"}, 0, "--session impl-1 brief 1"},
+		{"impl-1", []string{"brief", "1"}, 0, "Files: cmd"},
 		{arch, []string{"edit", "1", "--title", "Late"}, 1, "only TODO"},
 		{"impl-1", []string{"advance", "1", "--note", "built"}, 0, "#1  IN_PROGRESS → DONE"},
 		{impl, []string{"advance", "1", "--note", "fine"}, 1, "requires role 'architect'"},
@@ -2525,5 +2526,57 @@ func TestStartTwiceAtOnce(t *testing.T) {
 	}
 	if sessions != 1 || transitions != 1 {
 		t.Fatalf("sessions = %d, transitions = %d; want 1 and 1", sessions, transitions)
+	}
+}
+
+// TestBrief checks what an agent gets to read, before and after the plan is approved.
+func TestBrief(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+	createSession(t, dir, "architect")
+	_, arch := latestSession(t, dir)
+	createSession(t, dir, "implementer")
+	_, impl := latestSession(t, dir)
+
+	const head = "# Ticket #1: Greet\n\nSay hello.\n\n```\n# not a heading\n```\n\n"
+	const rules = "# Project rules\n\n## Tests\n\nRun them.\n"
+	comments := "## Comments\n\n" + arch + ": Use English.\n\n"
+
+	for _, step := range []struct {
+		as   string
+		args []string
+		want string // whole output of brief, checked when not empty
+	}{
+		{arch, []string{"new", "Greet", "--description", "Say hello.\n\n```\n# not a heading\n```", "--tier", "critical"}, ""},
+		{arch, []string{"brief", "1"}, strings.TrimSuffix(head, "\n")},
+		{impl, []string{"context", "add", "Tests", "Run them."}, ""},
+		{arch, []string{"context", "add", "Release", "Ask first.", "--for", "architect"}, ""},
+		{arch, []string{"edit", "1", "--title", "Greet"}, ""},
+		{impl, []string{"advance", "1", "--note", "start"}, ""},
+		{impl, []string{"plan", "1", "--body", "Print it."}, ""},
+		{arch, []string{"comment", "1", "Use English."}, ""},
+		{arch, []string{"brief", "1"}, head + "## Plan, not approved yet\n\nPrint it.\n\n" + comments + rules},
+		{arch, []string{"advance", "1", "--note", "approved"}, ""},
+		{impl, []string{"advance", "1", "--note", "built"}, ""},
+		{arch, []string{"advance", "1", "--to", "IN_PROGRESS", "--note", "No newline."}, ""},
+		{impl, []string{"brief", "1"}, head + "## Plan\n\nPrint it.\n\n" + comments + arch + ", sent back: No newline.\n\n" + rules},
+	} {
+		stdout, stderr, code := run(t, dir, append([]string{"--session", step.as}, step.args...)...)
+		if code != 0 || step.want != "" && stdout != step.want {
+			t.Fatalf("%v: exit %d, stdout %q, stderr %q; want %q", step.args, code, stdout, stderr, step.want)
+		}
+	}
+
+	brief, _, _ := run(t, dir, "brief", "1")
+	show, _, _ := run(t, dir, "show", "1")
+	readall, _, _ := run(t, dir, "context", "readall")
+	if len(brief) >= len(show)+len(readall) {
+		t.Errorf("brief has %d bytes, show and readall %d", len(brief), len(show)+len(readall))
+	}
+	if !strings.Contains(readall, "for architect") {
+		t.Errorf("readall does not mark the architect entry: %q", readall)
+	}
+	if _, stderr, code := run(t, dir, "brief", "9"); code == 0 || strings.Count(stderr, "\n") != 1 {
+		t.Errorf("unknown ticket: exit %d, stderr %q", code, stderr)
 	}
 }

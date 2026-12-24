@@ -88,6 +88,6 @@ func prompt(root string, id int64, status models.Status) string {
 		verb = "plan"
 		last = fmt.Sprintf("Write no code. Submit your plan with: %s plan %d --file <plan file>, then stop.", tkt, id)
 	}
-	return fmt.Sprintf("You %s ticket #%d of a tkt project. Read it first, and the project's rules:\n%s show %d && %s context readall\n%s\n",
-		verb, id, tkt, id, tkt, last)
+	return fmt.Sprintf("You %s ticket #%d of a tkt project. Read it once, with the project's rules:\n%s brief %d\n%s\n",
+		verb, id, tkt, id, last)
 }

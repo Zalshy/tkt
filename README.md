@@ -119,6 +119,7 @@ tkt depends <id> --on <ids>         Declare ticket dependencies
 tkt tier <id> <tier>                Set ticket tier (critical|standard|low)
 tkt edit <id> [--title] [--description-file file.md]  Correct a TODO ticket (architect)
 tkt update <id> [--type <label>] [--attention <N>]  Update ticket type or attention level
+tkt brief <id>                      Print all an agent has to read for a ticket
 tkt context readall/add/update/delete  Manage project context entries
 tkt role create/list/delete         Manage custom roles
 tkt doc add/update/list/read/archive  Manage documents
