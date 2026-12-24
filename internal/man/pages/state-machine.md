@@ -25,6 +25,7 @@ Role/isolation rules:
 
 Tier rule:
 - `TODO -> IN_PROGRESS` is refused for `critical` tickets: they need an approved plan.
+- Only an architect may lower a ticket from `critical` with `tkt tier`.
 
 Plan guard:
 - `PLANNING -> IN_PROGRESS` fails if no plan log entry exists.
