@@ -19,6 +19,7 @@ Per-command documentation with all flags, defaults, and behaviour notes.
 | [update.md](update.md) | `tkt update` | Update ticket metadata (type, attention) |
 | [log.md](log.md) | `tkt log` | Record token/tool usage against a ticket |
 | [man.md](man.md) | `tkt man` | Built-in manual pages embedded in the binary; start with `tkt man minimal` |
+| [start.md](start.md) | `tkt start` | Open a ticket for an agent and print its prompt |
 | [stats.md](stats.md) | `tkt stats` | Show activity-based project statistics |
 | [search.md](search.md) | `tkt search` | Full-text search across tickets |
 | [context.md](context.md) | `tkt context` | Manage project context entries |

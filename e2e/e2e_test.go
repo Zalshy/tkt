@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -2465,17 +2466,21 @@ func TestWholeFlow(t *testing.T) {
 		{arch, []string{"new", "Standard work"}, 0, "#1"},
 		{arch, []string{"new", "Risky work", "--tier", "critical"}, 0, "#2"},
 
-		{impl, []string{"advance", "1", "--note", "start"}, 0, "#1  TODO → IN_PROGRESS"},
-		{impl, []string{"advance", "1", "--note", "built"}, 0, "#1  IN_PROGRESS → DONE"},
+		{arch, []string{"edit", "1", "--description", "Files: cmd"}, 0, "#1 edited: description"},
+		{impl, []string{"edit", "1", "--title", "Mine"}, 1, "needs an architect session"},
+		{impl, []string{"start", "1"}, 1, "needs an architect session"},
+		{arch, []string{"start", "1"}, 0, "--session impl-1 show 1"},
+		{arch, []string{"edit", "1", "--title", "Late"}, 1, "only TODO"},
+		{"impl-1", []string{"advance", "1", "--note", "built"}, 0, "#1  IN_PROGRESS → DONE"},
 		{impl, []string{"advance", "1", "--note", "fine"}, 1, "requires role 'architect'"},
 		{arch, []string{"advance", "1", "--note", "checked"}, 0, "#1  DONE → VERIFIED"},
 
 		{impl, []string{"advance", "2", "--to", "IN_PROGRESS", "--note", "start"}, 1,
 			"#2: tier 'critical' needs an approved plan: advance it to PLANNING first; --force overrides and is recorded"},
-		{impl, []string{"advance", "2", "--note", "start"}, 0, "#2  TODO → PLANNING"},
+		{arch, []string{"start", "2"}, 0, "Write no code"},
 		{arch, []string{"advance", "2", "--note", "go"}, 1, "plan required"},
-		{impl, []string{"plan", "2", "--body", "Do it carefully."}, 0, ""},
-		{impl, []string{"advance", "2", "--note", "go"}, 1, "requires a different session"},
+		{"impl-2", []string{"plan", "2", "--body", "Do it carefully."}, 0, ""},
+		{"impl-2", []string{"advance", "2", "--note", "go"}, 1, "requires a different session"},
 		{arch, []string{"advance", "2", "--note", "approved"}, 0, "#2  PLANNING → IN_PROGRESS"},
 		// The architect does the work here, so may not verify it.
 		{arch, []string{"advance", "2", "--note", "built", "--force"}, 0, "#2  IN_PROGRESS → DONE"},
@@ -2491,5 +2496,34 @@ func TestWholeFlow(t *testing.T) {
 		if code != step.exit || !strings.Contains(out, step.want) {
 			t.Fatalf("%v: exit %d, stdout %q, stderr %q; want exit %d with %q", step.args, code, stdout, stderr, step.exit, step.want)
 		}
+	}
+}
+
+func TestStartTwiceAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+	createSession(t, dir, "architect")
+	createTicket(t, dir, "Work")
+
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			if stdout, stderr, code := run(t, dir, "start", "1"); code != 0 || !strings.Contains(stdout, "--session impl-1") {
+				t.Errorf("start: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+		})
+	}
+	wg.Wait()
+
+	db := openDB(t, dir)
+	defer db.Close()
+	var sessions, transitions int
+	if err := db.QueryRow(`SELECT
+		(SELECT COUNT(*) FROM sessions WHERE name = 'impl-1'),
+		(SELECT COUNT(*) FROM ticket_log WHERE kind = 'transition')`).Scan(&sessions, &transitions); err != nil {
+		t.Fatal(err)
+	}
+	if sessions != 1 || transitions != 1 {
+		t.Fatalf("sessions = %d, transitions = %d; want 1 and 1", sessions, transitions)
 	}
 }

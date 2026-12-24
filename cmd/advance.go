@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
@@ -165,25 +167,8 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 		numericID := strings.TrimPrefix(ticketID, "#")
 		fmt.Fprintf(out, "#%s  %s → %s\n", numericID, fromStatus, moved.Status)
 
-		// Advisory dependency warning — informational only, never blocks.
 		numericIDInt, _ := strconv.ParseInt(numericID, 10, 64)
-		deps, err := ticket.GetDependencies(numericIDInt, database)
-		if err == nil {
-			var unresolved []models.Ticket
-			for _, d := range deps {
-				if d.Status != models.StatusVerified {
-					unresolved = append(unresolved, d)
-				}
-			}
-			if len(unresolved) > 0 {
-				list := make([]string, len(unresolved))
-				for i, d := range unresolved {
-					list[i] = fmt.Sprintf("#%d %s", d.ID, d.Status)
-				}
-				fmt.Fprintf(out, "Warning: #%s has %d unresolved %s: %s\n",
-					numericID, len(unresolved), output.Plural(len(unresolved), "dependency", "dependencies"), strings.Join(list, ", "))
-			}
-		}
+		warnUnresolved(out, numericIDInt, database)
 	}
 
 	for _, e := range errs {
@@ -194,4 +179,22 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// warnUnresolved is advisory only: open dependencies never block.
+func warnUnresolved(w io.Writer, ticketID int64, database *sql.DB) {
+	deps, err := ticket.GetDependencies(ticketID, database)
+	if err != nil {
+		return
+	}
+	var list []string
+	for _, d := range deps {
+		if d.Status != models.StatusVerified {
+			list = append(list, fmt.Sprintf("#%d %s", d.ID, d.Status))
+		}
+	}
+	if len(list) > 0 {
+		fmt.Fprintf(w, "Warning: #%d has %d unresolved %s: %s\n",
+			ticketID, len(list), output.Plural(len(list), "dependency", "dependencies"), strings.Join(list, ", "))
+	}
 }
