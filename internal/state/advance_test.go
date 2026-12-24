@@ -183,7 +183,7 @@ func TestExecute_PlanGuard(t *testing.T) {
 }
 
 // TestExecute_AutoNextState verifies that passing to="" causes NextState to pick the
-// target automatically (TODO → PLANNING).
+// target automatically (TODO → IN_PROGRESS).
 func TestExecute_AutoNextState(t *testing.T) {
 	database := mustOpenDB(t)
 	actor := insertSession(t, database, "impl-eve", models.RoleImplementer)
@@ -194,8 +194,8 @@ func TestExecute_AutoNextState(t *testing.T) {
 		t.Fatalf("Execute returned unexpected error: %v", err)
 	}
 
-	if got := ticketStatus(t, database, id); got != models.StatusPlanning {
-		t.Errorf("ticket status = %q, want %q", got, models.StatusPlanning)
+	if got := ticketStatus(t, database, id); got != models.StatusInProgress {
+		t.Errorf("ticket status = %q, want %q", got, models.StatusInProgress)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/zalshy/tkt/internal/db"
+	"github.com/zalshy/tkt/internal/models"
 )
 
 // openTestDB creates a temp directory, opens the DB (running all migrations),
@@ -46,7 +47,7 @@ func TestUsageAppend_InsertAndRead(t *testing.T) {
 	database := openTestDB(t)
 	ticketID := insertTicket(t, database)
 
-	err := Append(context.Background(), ticketID, "sess-abc", 1234, 5, 60000, "implementer", "phase1", database)
+	err := Append(context.Background(), models.UsageEntry{TicketID: ticketID, SessionName: "sess-abc", Tokens: 1234, Tools: 5, DurationMs: 60000, Agent: "implementer", Label: "phase1"}, database)
 	if err != nil {
 		t.Fatalf("Append: %v", err)
 	}
@@ -93,7 +94,7 @@ func TestUsageAppend_TokensZeroRejected(t *testing.T) {
 	database := openTestDB(t)
 	ticketID := insertTicket(t, database)
 
-	err := Append(context.Background(), ticketID, "sess-abc", 0, 0, 0, "", "", database)
+	err := Append(context.Background(), models.UsageEntry{TicketID: ticketID, SessionName: "sess-abc"}, database)
 	if err == nil {
 		t.Fatal("expected error for tokens=0, got nil")
 	}

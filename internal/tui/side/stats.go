@@ -113,7 +113,7 @@ func renderStatBox(title string, rows []statRow, width int) string {
 		}
 
 		// Each "ticket" = one ▌ (left-half-block) in the row colour.
-		// The transparent right half of each character cell acts as a very
+		// The transparent right half of each character cell is a very
 		// thin natural separator — no explicit gap character needed.
 		// filledCells = exact count; cap at barW to avoid overflow.
 		const cellW = 1     // 1 char per ticket

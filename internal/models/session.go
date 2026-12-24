@@ -6,17 +6,16 @@ import "time"
 type Role string
 
 const (
-	RoleArchitect    Role = "architect"
-	RoleImplementer  Role = "implementer"
-	RoleMonitor      Role = "monitor"
-	RoleOrchestrator Role = "orchestrator"
+	RoleArchitect   Role = "architect"
+	RoleImplementer Role = "implementer"
+	RoleMonitor     Role = "monitor"
 )
 
 // Session maps to the sessions table.
 type Session struct {
 	ID            string
 	Role          Role // raw DB value — the role name as stored
-	EffectiveRole Role // resolved base role: RoleArchitect, RoleImplementer, RoleMonitor, or RoleOrchestrator
+	EffectiveRole Role // resolved base role: RoleArchitect, RoleImplementer, or RoleMonitor
 	Name          string
 	CreatedAt     time.Time
 	LastActive    time.Time

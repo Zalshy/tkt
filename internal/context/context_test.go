@@ -41,7 +41,7 @@ func TestAdd_Roundtrip(t *testing.T) {
 	_, sqlDB := setupDB(t)
 	actor := makeActor()
 
-	ctx, err := Add("my title", "my body", actor, sqlDB)
+	ctx, err := Add("my title", "my body", "all", actor, sqlDB)
 	if err != nil {
 		t.Fatalf("Add: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestAdd_EmptyTitleOrBody(t *testing.T) {
 	_, sqlDB := setupDB(t)
 	actor := makeActor()
 
-	if _, err := Add("", "some body", actor, sqlDB); err == nil {
+	if _, err := Add("", "some body", "all", actor, sqlDB); err == nil {
 		t.Error("Add with empty title: expected error, got nil")
 	}
 
@@ -83,7 +83,7 @@ func TestAdd_EmptyTitleOrBody(t *testing.T) {
 		t.Errorf("expected 0 entries after failed Add (empty title), got %d", len(all))
 	}
 
-	if _, err := Add("some title", "", actor, sqlDB); err == nil {
+	if _, err := Add("some title", "", "all", actor, sqlDB); err == nil {
 		t.Error("Add with empty body: expected error, got nil")
 	}
 
@@ -103,7 +103,7 @@ func TestReadAll_InsertionOrder(t *testing.T) {
 	titles := []string{"alpha", "beta", "gamma"}
 	var ids []int
 	for _, title := range titles {
-		ctx, err := Add(title, "body", actor, sqlDB)
+		ctx, err := Add(title, "body", "all", actor, sqlDB)
 		if err != nil {
 			t.Fatalf("Add %q: %v", title, err)
 		}
@@ -155,7 +155,7 @@ func TestDelete_SoftDelete(t *testing.T) {
 	_, sqlDB := setupDB(t)
 	actor := makeActor()
 
-	ctx, err := Add("to delete", "body", actor, sqlDB)
+	ctx, err := Add("to delete", "body", "all", actor, sqlDB)
 	if err != nil {
 		t.Fatalf("Add: %v", err)
 	}
@@ -189,12 +189,12 @@ func TestUpdate_Roundtrip(t *testing.T) {
 	_, sqlDB := setupDB(t)
 	actor := makeActor()
 
-	ctx, err := Add("original title", "original body", actor, sqlDB)
+	ctx, err := Add("original title", "original body", "all", actor, sqlDB)
 	if err != nil {
 		t.Fatalf("Add: %v", err)
 	}
 
-	if err := Update(ctx.ID, "new title", "new body", actor, sqlDB); err != nil {
+	if err := Update(ctx.ID, "new title", "new body", "", actor, sqlDB); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
 
@@ -207,5 +207,36 @@ func TestUpdate_Roundtrip(t *testing.T) {
 	}
 	if updated.Body != "new body" {
 		t.Errorf("Body = %q, want 'new body'", updated.Body)
+	}
+}
+
+func TestAudience(t *testing.T) {
+	_, sqlDB := setupDB(t)
+	actor := &models.Session{Name: testSessionID}
+
+	for _, tc := range []struct {
+		name, add, update, want string // want "" means refused
+	}{
+		{"kept by update", "architect", "", "architect"},
+		{"changed by update", "all", "architect", "architect"},
+		{"unknown on add", "monitor", "", ""},
+		{"unknown on update", "all", "monitor", ""},
+	} {
+		c, err := Add("title", "body", tc.add, actor, sqlDB)
+		if err == nil {
+			err = Update(c.ID, "title", "body", tc.update, actor, sqlDB)
+		}
+		if tc.want == "" {
+			if err == nil {
+				t.Errorf("%s: no error", tc.name)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if c, err = Read(c.ID, sqlDB); err != nil || c.Audience != tc.want {
+			t.Errorf("%s: audience = %v, %v; want %q", tc.name, c, err, tc.want)
+		}
 	}
 }

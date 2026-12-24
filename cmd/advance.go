@@ -1,9 +1,10 @@
 package cmd
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
-	"os"
+	"io"
 	"strconv"
 	"strings"
 
@@ -24,7 +25,6 @@ var (
 	advanceForce     bool
 	advanceDryRun    bool
 	advanceExplain   bool
-	advanceAs        string
 )
 
 var advanceCmd = &cobra.Command{
@@ -42,7 +42,6 @@ func init() {
 	advanceCmd.Flags().BoolVar(&advanceForce, "force", false, "override role/isolation checks (violation will be recorded)")
 	advanceCmd.Flags().BoolVar(&advanceDryRun, "dry-run", false, "check transition without changing state or writing log")
 	advanceCmd.Flags().BoolVar(&advanceExplain, "explain", false, "explain why transition is allowed or blocked without changing state")
-	advanceCmd.Flags().StringVar(&advanceAs, "as", "", "act as this session (orchestrator only)")
 	rootCmd.AddCommand(advanceCmd)
 }
 
@@ -104,24 +103,9 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("advance: load session: %w", err)
 	}
 
-	if sess.EffectiveRole == models.RoleOrchestrator {
-		if advanceAs == "" {
-			return fmt.Errorf("advance: orchestrator session must use --as <session-name>")
-		}
-		delegated, err := session.LoadByName(advanceAs, database)
-		if err != nil {
-			return fmt.Errorf("advance: --as %q: %w", advanceAs, err)
-		}
-		if delegated.EffectiveRole != models.RoleArchitect && delegated.EffectiveRole != models.RoleImplementer {
-			return fmt.Errorf("advance: cannot delegate to session %q with role %q", advanceAs, delegated.EffectiveRole)
-		}
-		sess = delegated
-	} else if advanceAs != "" {
-		return fmt.Errorf("advance: --as is only valid for orchestrator sessions")
-	}
-
 	out := cmd.OutOrStdout()
 	var errs []string
+	blocked := false
 
 	for _, ticketID := range ids {
 		// Load the ticket to capture the from-state before Execute.
@@ -133,16 +117,6 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 
 		fromStatus := t.Status
 
-		// Resolve the target state for output (mirrors what Execute does internally).
-		displayTo := toStatus
-		if displayTo == "" {
-			displayTo, err = state.NextState(fromStatus)
-			if err != nil {
-				errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
-				continue
-			}
-		}
-
 		if advanceDryRun || advanceExplain {
 			check, err := state.Check(ticketID, toStatus, sess, database, advanceForce)
 			if err != nil {
@@ -150,58 +124,59 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 				continue
 			}
 			output.WriteAdvanceCheck(out, check, advanceExplain)
-			if !check.Allowed {
-				errs = append(errs, fmt.Sprintf("#%s: %s", ticketID, check.Reason))
-			}
+			// The check output already gives the reason.
+			blocked = blocked || !check.Allowed
 			continue
 		}
 
 		// Execute the transition.
 		if err := state.Execute(ticketID, toStatus, note, sess, database, advanceForce); err != nil {
 			errText := err.Error()
-			if !advanceForce && (strings.Contains(errText, "requires role") || strings.Contains(errText, "requires a different session")) {
-				errs = append(errs, fmt.Sprintf("#%s: %s\nUse --force to override (violation will be recorded)", ticketID, errText))
+			if !advanceForce && (strings.Contains(errText, "requires role") || strings.Contains(errText, "requires a different session") || strings.Contains(errText, "needs an approved plan")) {
+				errs = append(errs, fmt.Sprintf("#%s: %s; --force overrides and is recorded", ticketID, errText))
 				continue
 			}
 			errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
 			continue
 		}
 
-		// Success — print the transition output.
-		numericID := strings.TrimPrefix(ticketID, "#")
-		fmt.Fprintf(out, "#%s  %s → %s\n", numericID, fromStatus, displayTo)
-		fmt.Fprintf(out, "Session: %s\n", sess.ID)
-		fmt.Fprintf(out, "Note: %q\n", note)
-
-		// Advisory dependency warning — informational only, never blocks.
-		numericIDInt, _ := strconv.ParseInt(numericID, 10, 64)
-		deps, err := ticket.GetDependencies(numericIDInt, database)
-		if err == nil {
-			var unresolved []models.Ticket
-			for _, d := range deps {
-				if d.Status != models.StatusVerified {
-					unresolved = append(unresolved, d)
-				}
-			}
-			if len(unresolved) > 0 {
-				fmt.Fprintf(out, "\nWarning: #%s has %d unresolved %s\n",
-					numericID, len(unresolved), output.Plural(len(unresolved), "dependency", "dependencies"))
-				for _, d := range unresolved {
-					fmt.Fprintf(out, "  ○ #%d   %s\n", d.ID, d.Status)
-				}
-				fmt.Fprintf(out, "\nTransition recorded. Resolve dependencies before implementation begins.\n")
-			}
+		// Success — print the transition output, with the state the ticket is in now.
+		moved, err := ticket.GetByID(ticketID, database)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
+			continue
 		}
+		numericID := strings.TrimPrefix(ticketID, "#")
+		fmt.Fprintf(out, "#%s  %s → %s\n", numericID, fromStatus, moved.Status)
+
+		numericIDInt, _ := strconv.ParseInt(numericID, 10, 64)
+		warnUnresolved(out, numericIDInt, database)
 	}
 
-	if len(errs) > 0 {
-		fmt.Fprintf(os.Stderr, "%d error(s):\n", len(errs))
-		for _, e := range errs {
-			fmt.Fprintf(os.Stderr, "  %s\n", e)
-		}
-		cmd.SilenceErrors = true
-		return fmt.Errorf("")
+	for _, e := range errs {
+		fmt.Fprintln(cmd.ErrOrStderr(), e)
+	}
+	if blocked || len(errs) > 0 {
+		return errors.New("")
 	}
 
 	return nil
+}
+
+// warnUnresolved is advisory only: open dependencies never block.
+func warnUnresolved(w io.Writer, ticketID int64, database *sql.DB) {
+	deps, err := ticket.GetDependencies(ticketID, database)
+	if err != nil {
+		return
+	}
+	var list []string
+	for _, d := range deps {
+		if d.Status != models.StatusVerified {
+			list = append(list, fmt.Sprintf("#%d %s", d.ID, d.Status))
+		}
+	}
+	if len(list) > 0 {
+		fmt.Fprintf(w, "Warning: #%d has %d unresolved %s: %s\n",
+			ticketID, len(list), output.Plural(len(list), "dependency", "dependencies"), strings.Join(list, ", "))
+	}
 }

@@ -506,7 +506,6 @@ func TestRoleColor_NonEmpty(t *testing.T) {
 		models.RoleArchitect,
 		models.RoleImplementer,
 		models.RoleMonitor,
-		models.RoleOrchestrator,
 		models.Role("unknown"),
 	}
 	for _, r := range roles {

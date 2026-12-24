@@ -1,7 +1,7 @@
 package docs
 
 import (
-	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,9 +18,8 @@ func DocsDir(root string) string { return filepath.Join(root, ".tkt", "docs") }
 func DocsArchivedDir(root string) string { return filepath.Join(root, ".tkt", "docs", "archived") }
 
 var numPrefixRe = regexp.MustCompile(`^(\d+)-`)
-var metaLineRe = regexp.MustCompile(`^\*\*(\w[\w ]+):\*\*\s*(.+)$`)
-var titleLineRe = regexp.MustCompile(`^#\s+\d+\s+—\s+(.+)$`)
-var slugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+var oldNumberRe = regexp.MustCompile(`^(\d+)\s*—\s*`)
+var nameSepRe = regexp.MustCompile(`[^a-z0-9]+`)
 
 // NextDocID scans DocsDir(root) for *.md files (non-recursive) and returns the
 // next available NNN string, e.g. "001", "004". Empty or no matching files
@@ -82,179 +81,116 @@ func NextDocID(root string) (string, error) {
 	return fmt.Sprintf("%03d", max+1), nil
 }
 
-// DocMeta holds the parsed metadata of a doc file.
+// DocMeta is a document as `doc list` shows it.
 type DocMeta struct {
-	ID    string
-	Slug  string
+	ID    int
 	Title string
-	Type  string
-	Date  string
-	By    string
-	Path  string
 }
 
-// ParseDocMeta reads the first 20 lines of the file at path and returns a
-// DocMeta. Malformed files return a partial DocMeta (empty fields) with no
-// error; Title is set to "(malformed)" if line 1 doesn't match the expected
-// format.
+// ParseDocMeta returns the number and title of the document at path.
 func ParseDocMeta(path string) (DocMeta, error) {
-	base := filepath.Base(path)
-	m := numPrefixRe.FindStringSubmatch(base)
-
-	meta := DocMeta{Path: path}
-
-	if m != nil {
-		meta.ID = strings.TrimLeft(m[1], "0")
-		if meta.ID == "" {
-			meta.ID = "0"
-		}
-		// Zero-pad to at least 3 digits for consistent display
-		n, _ := strconv.Atoi(m[1])
-		meta.ID = fmt.Sprintf("%03d", n)
-
-		// Slug: part after NNN- prefix, before .md
-		after := strings.TrimPrefix(base, m[0])
-		meta.Slug = strings.TrimSuffix(after, ".md")
-	}
-
-	f, err := os.Open(path)
+	content, err := os.ReadFile(path)
 	if err != nil {
-		return meta, fmt.Errorf("ParseDocMeta: open: %w", err)
+		return DocMeta{}, fmt.Errorf("ParseDocMeta: %w", err)
 	}
-	defer f.Close()
-
-	scanner := bufio.NewScanner(f)
-	lineNum := 0
-	for scanner.Scan() && lineNum < 20 {
-		line := scanner.Text()
-		lineNum++
-
-		if lineNum == 1 {
-			tm := titleLineRe.FindStringSubmatch(line)
-			if tm != nil {
-				meta.Title = strings.TrimSpace(tm[1])
-			} else {
-				meta.Title = "(malformed)"
-			}
-			continue
-		}
-
-		mm := metaLineRe.FindStringSubmatch(line)
-		if mm == nil {
-			continue
-		}
-		key := strings.TrimSpace(mm[1])
-		val := strings.TrimSpace(mm[2])
-		switch key {
-		case "Type":
-			meta.Type = val
-		case "Date":
-			meta.Date = val
-		case "By":
-			meta.By = val
-		}
+	name := filepath.Base(path)
+	var id int
+	if m := numPrefixRe.FindStringSubmatch(name); m != nil {
+		id, _ = strconv.Atoi(m[1])
 	}
-
-	if err := scanner.Err(); err != nil {
-		return meta, fmt.Errorf("ParseDocMeta: scan: %w", err)
-	}
-
-	return meta, nil
+	return DocMeta{ID: id, Title: titleOf(string(content), name)}, nil
 }
 
-// ValidateSlug returns an error if slug is not a valid doc slug.
-// Valid: lowercase alphanumeric and hyphens, ^[a-z0-9]+(-[a-z0-9]+)*$, max 60 chars.
-func ValidateSlug(slug string) error {
-	if slug == "" {
-		return fmt.Errorf("slug must not be empty")
+// CleanTitle trims a title and refuses one that is empty or longer than a line.
+func CleanTitle(title string) (string, error) {
+	title = strings.TrimSpace(title)
+	if title == "" || strings.ContainsAny(title, "\r\n") {
+		return "", errors.New("the title must be one non-empty line")
 	}
-	if len(slug) > 60 {
-		return fmt.Errorf("slug must be 60 characters or fewer (got %d)", len(slug))
-	}
-	if !slugRe.MatchString(slug) {
-		return fmt.Errorf("slug %q is invalid: use lowercase alphanumeric and hyphens only (e.g. my-doc)", slug)
-	}
-	return nil
+	return title, nil
 }
 
-// ResolveDoc finds a doc file in DocsDir(root) matching query. If query is all
-// digits, match by numeric prefix. Otherwise match by substring of the slug
-// portion. Returns the full file path. Errors on zero or multiple matches.
+// FileName returns the file name of document number id with the given title.
+func FileName(id, title string) string {
+	name := strings.Trim(nameSepRe.ReplaceAllString(strings.ToLower(title), "-"), "-")
+	if len(name) > 50 {
+		name = strings.TrimRight(name[:50], "-")
+	}
+	if name == "" {
+		name = "doc"
+	}
+	return id + "-" + name + ".md"
+}
+
+// Heading finds the "# " heading on the first non-empty line of content:
+// its text and the span of the line without the line break.
+func Heading(content string) (text string, start, end int, ok bool) {
+	start = len(content) - len(strings.TrimLeft(content, " \t\r\n"))
+	line, _, _ := strings.Cut(content[start:], "\n")
+	line = strings.TrimSuffix(line, "\r")
+	text, ok = strings.CutPrefix(line, "# ")
+	return strings.TrimSpace(text), start, start + len(line), ok
+}
+
+// titleOf returns the title of the document with this content and file name.
+func titleOf(content, name string) string {
+	title, _, _, ok := Heading(content)
+	if !ok {
+		title = ""
+	}
+	prefix := numPrefixRe.FindStringSubmatch(name)
+	// Only the file's own number: "404 — Not found" is a title.
+	if m := oldNumberRe.FindStringSubmatch(title); m != nil && prefix != nil && m[1] == prefix[1] {
+		title = title[len(m[0]):]
+	}
+	if title != "" {
+		return title
+	}
+	name = strings.TrimSuffix(numPrefixRe.ReplaceAllString(name, ""), ".md")
+	return strings.ReplaceAll(name, "-", " ")
+}
+
+// Compose returns the file content of a document with this title and body.
+func Compose(title, body string) string {
+	body = strings.TrimRight(strings.TrimLeft(body, "\r\n"), " \t\r\n") + "\n"
+	first, _, _ := strings.Cut(body, "\n")
+	if strings.TrimRight(first, " \t\r") == "# "+title {
+		return body
+	}
+	return "# " + title + "\n\n" + body
+}
+
+// ResolveDoc finds the active or archived document matching query: its number,
+// or else a part of its file name. Errors on zero or multiple matches.
 func ResolveDoc(root, query string) (string, error) {
-	entries, err := os.ReadDir(DocsDir(root))
-	if err != nil {
-		return "", fmt.Errorf("ResolveDoc: read dir: %w", err)
-	}
-
 	queryN, err := strconv.Atoi(query)
 	isID := err == nil
 
-	var matches []string
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
+	var byNumber, byName []string
+	for _, dir := range []string{DocsDir(root), DocsArchivedDir(root)} {
+		entries, err := os.ReadDir(dir)
+		if err != nil && !os.IsNotExist(err) {
+			return "", fmt.Errorf("ResolveDoc: read dir: %w", err)
 		}
-		name := e.Name()
-		if !strings.HasSuffix(name, ".md") {
-			continue
-		}
-		m := numPrefixRe.FindStringSubmatch(name)
-		if m == nil {
-			continue
-		}
-
-		if isID {
-			n, err := strconv.Atoi(m[1])
-			if err != nil {
+		for _, e := range entries {
+			name := e.Name()
+			m := numPrefixRe.FindStringSubmatch(name)
+			if e.IsDir() || !strings.HasSuffix(name, ".md") || m == nil {
 				continue
 			}
-			if n == queryN {
-				matches = append(matches, filepath.Join(DocsDir(root), name))
+			if n, err := strconv.Atoi(m[1]); isID && err == nil && n == queryN {
+				byNumber = append(byNumber, filepath.Join(dir, name))
 			}
-		} else {
-			// Match against slug portion only (after NNN- prefix, before .md)
-			after := strings.TrimPrefix(name, m[0])
-			slug := strings.TrimSuffix(after, ".md")
-			if strings.Contains(slug, query) {
-				matches = append(matches, filepath.Join(DocsDir(root), name))
+			if strings.Contains(strings.TrimSuffix(name[len(m[0]):], ".md"), query) {
+				byName = append(byName, filepath.Join(dir, name))
 			}
 		}
 	}
 
-	archivedEntries, err2 := os.ReadDir(DocsArchivedDir(root))
-	if err2 != nil && !os.IsNotExist(err2) {
-		return "", fmt.Errorf("ResolveDoc: read archived dir: %w", err2)
+	matches := byName
+	if len(byNumber) > 0 {
+		matches = byNumber
 	}
-	for _, e := range archivedEntries {
-		if e.IsDir() {
-			continue
-		}
-		name := e.Name()
-		if !strings.HasSuffix(name, ".md") {
-			continue
-		}
-		m := numPrefixRe.FindStringSubmatch(name)
-		if m == nil {
-			continue
-		}
-
-		if isID {
-			n, err := strconv.Atoi(m[1])
-			if err != nil {
-				continue
-			}
-			if n == queryN {
-				matches = append(matches, filepath.Join(DocsArchivedDir(root), name))
-			}
-		} else {
-			after := strings.TrimPrefix(name, m[0])
-			slug := strings.TrimSuffix(after, ".md")
-			if strings.Contains(slug, query) {
-				matches = append(matches, filepath.Join(DocsArchivedDir(root), name))
-			}
-		}
-	}
-
 	sort.Strings(matches)
 
 	switch len(matches) {
@@ -269,4 +205,40 @@ func ResolveDoc(root, query string) (string, error) {
 		}
 		return "", fmt.Errorf("ambiguous: %q matches %s", query, strings.Join(names, ", "))
 	}
+}
+
+// Update atomically rewrites the document at path. An empty title keeps the old
+// one; an empty body changes only the heading and needs a title.
+func Update(path, title, body string) error {
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("Update: %w", err)
+	}
+	text := string(old)
+	if title == "" {
+		title = titleOf(text, filepath.Base(path))
+	}
+	if body != "" {
+		text = Compose(title, body)
+	} else if _, start, end, ok := Heading(text); ok {
+		text = text[:start] + "# " + title + text[end:]
+	} else {
+		text = "# " + title + "\n\n" + text
+	}
+
+	// CreateTemp gives mode 0600; the name has no .md suffix, so listings skip it.
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".update-*")
+	if err != nil {
+		return fmt.Errorf("Update: %w", err)
+	}
+	defer os.Remove(tmp.Name())
+
+	_, err = tmp.WriteString(text)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return fmt.Errorf("Update: %w", err)
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return fmt.Errorf("Update: %w", err)
+	}
+	return nil
 }

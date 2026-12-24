@@ -15,17 +15,20 @@ var ErrNotFound = errors.New("context entry not found")
 
 // Add inserts a new project_context entry and returns the fully-populated Context.
 // Returns an error if title or body is empty.
-func Add(title, body string, actor *models.Session, db *sql.DB) (*models.Context, error) {
+func Add(title, body, audience string, actor *models.Session, db *sql.DB) (*models.Context, error) {
 	if strings.TrimSpace(title) == "" {
 		return nil, fmt.Errorf("context.Add: title must not be empty")
 	}
 	if strings.TrimSpace(body) == "" {
 		return nil, fmt.Errorf("context.Add: body must not be empty")
 	}
+	if err := checkAudience(audience); err != nil {
+		return nil, fmt.Errorf("context.Add: %w", err)
+	}
 
 	result, err := db.Exec(
-		`INSERT INTO project_context (title, body, session_name) VALUES (?, ?, ?)`,
-		title, body, actor.Name,
+		`INSERT INTO project_context (title, body, audience, session_name) VALUES (?, ?, ?, ?)`,
+		title, body, audience, actor.Name,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("context.Add: insert: %w", err)
@@ -43,7 +46,7 @@ func Add(title, body string, actor *models.Session, db *sql.DB) (*models.Context
 // Returns a non-nil empty slice if no entries exist.
 func ReadAll(db *sql.DB) ([]models.Context, error) {
 	rows, err := db.Query(
-		`SELECT id, title, body, session_name, created_at, updated_at, deleted_at
+		`SELECT id, title, body, session_name, created_at, updated_at, deleted_at, audience
 		 FROM project_context
 		 WHERE deleted_at IS NULL
 		 ORDER BY id ASC`,
@@ -59,7 +62,7 @@ func ReadAll(db *sql.DB) ([]models.Context, error) {
 		var deletedAt sql.NullTime
 		if err := rows.Scan(
 			&c.ID, &c.Title, &c.Body, &c.CreatedBy,
-			&c.CreatedAt, &c.UpdatedAt, &deletedAt,
+			&c.CreatedAt, &c.UpdatedAt, &deletedAt, &c.Audience,
 		); err != nil {
 			return nil, fmt.Errorf("context.ReadAll: scan: %w", err)
 		}
@@ -83,13 +86,13 @@ func Read(id int, db *sql.DB) (*models.Context, error) {
 	var deletedAt sql.NullTime
 
 	err := db.QueryRow(
-		`SELECT id, title, body, session_name, created_at, updated_at, deleted_at
+		`SELECT id, title, body, session_name, created_at, updated_at, deleted_at, audience
 		 FROM project_context
 		 WHERE id = ? AND deleted_at IS NULL`,
 		id,
 	).Scan(
 		&c.ID, &c.Title, &c.Body, &c.CreatedBy,
-		&c.CreatedAt, &c.UpdatedAt, &deletedAt,
+		&c.CreatedAt, &c.UpdatedAt, &deletedAt, &c.Audience,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -106,9 +109,16 @@ func Read(id int, db *sql.DB) (*models.Context, error) {
 	return &c, nil
 }
 
-// Update replaces the title and body of a context entry.
+func checkAudience(audience string) error {
+	if audience != models.AudienceAll && audience != models.AudienceArchitect {
+		return fmt.Errorf("audience must be %q or %q, not %q", models.AudienceAll, models.AudienceArchitect, audience)
+	}
+	return nil
+}
+
+// Update replaces the title and body of a context entry. An empty audience keeps the old one.
 // Returns an error if title or body is empty, or if the entry does not exist.
-func Update(id int, title, body string, actor *models.Session, db *sql.DB) error {
+func Update(id int, title, body, audience string, actor *models.Session, db *sql.DB) error {
 	_ = actor
 	if strings.TrimSpace(title) == "" {
 		return fmt.Errorf("context.Update: title must not be empty")
@@ -116,12 +126,17 @@ func Update(id int, title, body string, actor *models.Session, db *sql.DB) error
 	if strings.TrimSpace(body) == "" {
 		return fmt.Errorf("context.Update: body must not be empty")
 	}
+	if audience != "" {
+		if err := checkAudience(audience); err != nil {
+			return fmt.Errorf("context.Update: %w", err)
+		}
+	}
 
 	result, err := db.Exec(
 		`UPDATE project_context
-		 SET title = ?, body = ?, updated_at = datetime('now')
+		 SET title = ?, body = ?, audience = COALESCE(NULLIF(?, ''), audience), updated_at = datetime('now')
 		 WHERE id = ? AND deleted_at IS NULL`,
-		title, body, id,
+		title, body, audience, id,
 	)
 	if err != nil {
 		return fmt.Errorf("context.Update: exec: %w", err)

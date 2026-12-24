@@ -121,8 +121,8 @@ func TestMigration_FreshDB(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 }
 
@@ -152,8 +152,8 @@ func TestMigration_V2ToV3(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	// Assert the seeded ticket row survived.
@@ -180,8 +180,8 @@ func TestMigration_Idempotency(t *testing.T) {
 	if err := db1.QueryRow(`SELECT version FROM schema_version`).Scan(&v1); err != nil {
 		t.Fatalf("schema_version after first Open: %v", err)
 	}
-	if v1 != 20 {
-		t.Errorf("schema_version after first Open = %d, want 20", v1)
+	if v1 != 23 {
+		t.Errorf("schema_version after first Open = %d, want 23", v1)
 	}
 	db1.Close()
 
@@ -195,8 +195,8 @@ func TestMigration_Idempotency(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&v2); err != nil {
 		t.Fatalf("schema_version after second Open: %v", err)
 	}
-	if v2 != 20 {
-		t.Errorf("schema_version after second Open = %d, want 20", v2)
+	if v2 != 23 {
+		t.Errorf("schema_version after second Open = %d, want 23", v2)
 	}
 }
 
@@ -210,17 +210,17 @@ func TestMigration_V4_RolesTableSeeded(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
-	// Assert exactly 4 rows in roles (architect, implementer, monitor, orchestrator).
+	// Assert exactly 4 rows in roles (architect, implementer, monitor).
 	var count int
 	if err := database.QueryRow(`SELECT COUNT(*) FROM roles`).Scan(&count); err != nil {
 		t.Fatalf("COUNT roles: %v", err)
 	}
-	if count != 4 {
-		t.Errorf("roles COUNT = %d, want 4", count)
+	if count != 3 {
+		t.Errorf("roles COUNT = %d, want 3", count)
 	}
 
 	// Assert architect row.
@@ -323,8 +323,8 @@ func TestMigration_V7_FreshDB(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	var name string
@@ -466,8 +466,8 @@ func TestMigration_V7_Backfill(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	var count int
@@ -632,8 +632,8 @@ func TestMigration_V8_DeletesUsageRows(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	// Assert all usage rows were deleted (V8) and are absent from the final ticket_log.
@@ -710,8 +710,8 @@ func TestMigration_V9_FreshDB(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	// V10 renamed ticket_log_new to ticket_log — the _new table must not exist.
@@ -861,8 +861,8 @@ func TestMigration_V9_Backfill(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	// After V10, ticket_log_new must not exist.
@@ -1039,8 +1039,8 @@ func TestMigration_V10_DropRenameRebuild(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	// Assert ticket_log_new does NOT exist (V10 renamed it to ticket_log).
@@ -1200,8 +1200,8 @@ func TestMigration_V11_Backfill(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	// After V12, ticket_dependencies_new is gone (renamed to ticket_dependencies).
@@ -1292,8 +1292,8 @@ func TestMigration_V12_DropRenameRebuild(t *testing.T) {
 	if err := database.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	// ticket_dependencies_new must NOT exist after V12 (renamed to ticket_dependencies).
@@ -1453,8 +1453,8 @@ func TestMigration_V12_Backfill(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	// ticket_dependencies_new must NOT exist.
@@ -1495,6 +1495,15 @@ func TestMigrateV19_ColumnAlreadyPresent(t *testing.T) {
 	if _, err := db1.Exec(`UPDATE schema_version SET version = 18`); err != nil {
 		t.Fatalf("downgrade schema_version to 18: %v", err)
 	}
+	// Later columns go, so that their migrations run again.
+	if _, err := db1.Exec(`ALTER TABLE project_context DROP COLUMN audience`); err != nil {
+		t.Fatalf("drop V21 column: %v", err)
+	}
+	for _, column := range []string{"model", "turns", "input_tokens", "output_tokens", "done_for"} {
+		if _, err := db1.Exec(`ALTER TABLE ticket_usage DROP COLUMN ` + column); err != nil {
+			t.Fatalf("drop V22 column %s: %v", column, err)
+		}
+	}
 	db1.Close()
 
 	// Re-open — only V19 needs to run.
@@ -1510,8 +1519,8 @@ func TestMigrateV19_ColumnAlreadyPresent(t *testing.T) {
 	if err := db2.QueryRow(`SELECT version FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("SELECT schema_version: %v", err)
 	}
-	if version != 20 {
-		t.Errorf("schema_version = %d, want 20", version)
+	if version != 23 {
+		t.Errorf("schema_version = %d, want 23", version)
 	}
 
 	// Assert 'forced' column is present in ticket_log.
@@ -1542,42 +1551,62 @@ func TestMigrateV19_ColumnAlreadyPresent(t *testing.T) {
 	}
 }
 
-// TestMigration_V20_OrchestratorSeeded verifies that after V20 the orchestrator
-// built-in role exists and all 4 built-in roles are present.
-func TestMigration_V20_OrchestratorSeeded(t *testing.T) {
-	_, database := setupDBWithRoot(t)
+// TestMigration_V23_RemovesOrchestrator upgrades a v0.6.0 database (schema 20)
+// with an open session: nothing is deleted except the role.
+func TestMigration_V23_RemovesOrchestrator(t *testing.T) {
+	tests := []struct {
+		name      string
+		base      string // base_role of the role called orchestrator
+		wantRoles int
+		wantOpen  int
+	}{
+		{name: "built-in role", base: "orchestrator", wantRoles: 0, wantOpen: 1},
+		{name: "custom role of that name", base: "architect", wantRoles: 1, wantOpen: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root, old := setupDBWithRoot(t)
+			for _, stmt := range []string{
+				// Back to v0.6.0: without what V21 and V22 added.
+				`ALTER TABLE project_context DROP COLUMN audience`,
+				`ALTER TABLE ticket_usage DROP COLUMN model`,
+				`ALTER TABLE ticket_usage DROP COLUMN turns`,
+				`ALTER TABLE ticket_usage DROP COLUMN input_tokens`,
+				`ALTER TABLE ticket_usage DROP COLUMN output_tokens`,
+				`ALTER TABLE ticket_usage DROP COLUMN done_for`,
+				`INSERT INTO roles (name, base_role) VALUES ('orchestrator', '` + tt.base + `')`,
+				`INSERT INTO sessions (id, role, name) VALUES ('o', 'orchestrator', 'orch'), ('a', 'architect', 'arch')`,
+				`INSERT INTO tickets (title, description, created_by) VALUES ('t', '', 'orch')`,
+				`INSERT INTO ticket_log (ticket_id, kind, body, session_name) VALUES (1, 'message', 'hello', 'orch')`,
+				`UPDATE schema_version SET version = 20`,
+			} {
+				if _, err := old.Exec(stmt); err != nil {
+					t.Fatalf("%s: %v", stmt, err)
+				}
+			}
+			old.Close()
 
-	// Assert orchestrator row exists with correct fields.
-	var baseRole string
-	var isBuiltin int
-	if err := database.QueryRow(
-		`SELECT COUNT(*) FROM roles WHERE name='orchestrator' AND base_role='orchestrator' AND is_builtin=1`,
-	).Scan(&isBuiltin); err != nil {
-		t.Fatalf("SELECT orchestrator count: %v", err)
-	}
-	if isBuiltin != 1 {
-		t.Errorf("orchestrator row count = %d, want 1", isBuiltin)
-	}
+			database, err := Open(root)
+			if err != nil {
+				t.Fatalf("Open: %v", err)
+			}
+			defer database.Close()
 
-	// Confirm fields individually.
-	if err := database.QueryRow(
-		`SELECT base_role, is_builtin FROM roles WHERE name='orchestrator'`,
-	).Scan(&baseRole, &isBuiltin); err != nil {
-		t.Fatalf("SELECT orchestrator row: %v", err)
-	}
-	if baseRole != "orchestrator" {
-		t.Errorf("orchestrator base_role = %q, want %q", baseRole, "orchestrator")
-	}
-	if isBuiltin != 1 {
-		t.Errorf("orchestrator is_builtin = %d, want 1", isBuiltin)
-	}
-
-	// Assert all 4 built-ins present.
-	var builtinCount int
-	if err := database.QueryRow(`SELECT COUNT(*) FROM roles WHERE is_builtin=1`).Scan(&builtinCount); err != nil {
-		t.Fatalf("COUNT built-in roles: %v", err)
-	}
-	if builtinCount != 4 {
-		t.Errorf("built-in roles count = %d, want 4", builtinCount)
+			for query, want := range map[string]int{
+				`SELECT COUNT(*) FROM roles WHERE name = 'orchestrator'`:      tt.wantRoles,
+				`SELECT COUNT(*) FROM sessions WHERE expired_at IS NULL`:      tt.wantOpen,
+				`SELECT COUNT(*) FROM sessions`:                               2,
+				`SELECT COUNT(*) FROM tickets WHERE created_by = 'orch'`:      1,
+				`SELECT COUNT(*) FROM ticket_log WHERE session_name = 'orch'`: 1,
+			} {
+				var got int
+				if err := database.QueryRow(query).Scan(&got); err != nil {
+					t.Fatalf("%s: %v", query, err)
+				}
+				if got != want {
+					t.Errorf("%s = %d, want %d", query, got, want)
+				}
+			}
+		})
 	}
 }

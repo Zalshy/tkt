@@ -2,8 +2,13 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
+
+	"github.com/zalshy/tkt/internal/project"
 )
 
 // migrations is an ordered slice of SQL migration batches.
@@ -12,6 +17,9 @@ import (
 //
 // V1 is frozen inline — the constants it originally referenced have been removed
 // from schema.go. Migration history must never depend on mutable constants.
+//
+// Migrations added after V20 in this release may only add columns and tables:
+// v0.6.0 opens newer databases without a warning.
 var migrations = [][]string{
 	// V1 — full initial schema: 5 tables + 7 indexes.
 	{
@@ -310,6 +318,27 @@ WHERE kind = 'usage'
 		`ALTER TABLE roles_new RENAME TO roles`,
 		`INSERT OR IGNORE INTO roles (name, base_role, is_builtin) VALUES ('orchestrator', 'orchestrator', 1)`,
 	},
+	// V21 — who a context entry is for: 'all' or 'architect'.
+	{
+		`ALTER TABLE project_context ADD COLUMN audience TEXT NOT NULL DEFAULT 'all'`,
+	},
+	// V22 — what a usage entry cost. NULL means not known.
+	{
+		`ALTER TABLE ticket_usage ADD COLUMN model TEXT`,
+		`ALTER TABLE ticket_usage ADD COLUMN turns INTEGER`,
+		`ALTER TABLE ticket_usage ADD COLUMN input_tokens INTEGER`,
+		`ALTER TABLE ticket_usage ADD COLUMN output_tokens INTEGER`,
+		`ALTER TABLE ticket_usage ADD COLUMN done_for TEXT`,
+	},
+	// V23 — remove the orchestrator role. Its sessions are ended first, while the
+	// role rows still say which they are. Matching base_role spares a custom role
+	// of that name. The CHECK stays wide, which avoids another table rebuild.
+	{
+		`UPDATE sessions SET expired_at = datetime('now')
+		 WHERE expired_at IS NULL
+		   AND role IN (SELECT name FROM roles WHERE base_role = 'orchestrator')`,
+		`DELETE FROM roles WHERE base_role = 'orchestrator'`,
+	},
 }
 
 // verifyV8Backfill asserts that the number of rows inserted into ticket_usage
@@ -451,24 +480,97 @@ func columnExists(tx *sql.Tx, table, column string) (bool, error) {
 	return false, rows.Err()
 }
 
-// migrate ensures the schema_version table exists, then applies any
-// migrations whose version number exceeds the current stored version.
-// It is only called from Open and is not exported.
-func migrate(db *sql.DB) error {
-	// Bootstrap: create the schema_version table if it does not exist yet.
-	// This is the only IF NOT EXISTS usage — it must tolerate running on both
-	// a brand-new file and an already-migrated file.
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)`); err != nil {
-		return fmt.Errorf("migrate: create schema_version: %w", err)
+// schemaVersion reads the stored version without writing; a missing table or row
+// means 0. A version this binary does not know is an error.
+func schemaVersion(q interface {
+	QueryRow(string, ...any) *sql.Row
+}) (int, error) {
+	var tables, version int
+	if err := q.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'`).Scan(&tables); err != nil {
+		return 0, fmt.Errorf("find schema_version: %w", err)
+	}
+	if tables == 0 {
+		return 0, nil
+	}
+	err := q.QueryRow(`SELECT version FROM schema_version LIMIT 1`).Scan(&version)
+	if err != nil && err != sql.ErrNoRows {
+		return 0, fmt.Errorf("read schema_version: %w", err)
+	}
+	if version > len(migrations) {
+		return 0, fmt.Errorf("the database was made by a newer tkt (schema version %d, this tkt knows %d): update tkt", version, len(migrations))
+	}
+	return version, nil
+}
+
+// backup copies the database at path to <path>.v<version>.bak, unless that copy exists.
+func backup(db *sql.DB, projectRoot, path string, version int) error {
+	dest := fmt.Sprintf("%s.v%d.bak", path, version)
+	if _, err := os.Stat(dest); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	// Written under a temporary name, so that a broken copy never has the final one.
+	tmp := dest + ".tmp"
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	// VACUUM INTO accepts an empty file, so the copy is never readable by others.
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`VACUUM INTO ?`, tmp); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(projectRoot, dest)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "tkt: database copied to %s before the upgrade\n", rel)
+	return nil
+}
+
+// migrate applies the pending migrations in one transaction, after copying a
+// database that is already in use. It is only called from Open.
+func migrate(db *sql.DB, projectRoot string) error {
+	current, err := schemaVersion(db)
+	if err != nil || current == len(migrations) {
+		return err
 	}
 
-	// Read the current version. No rows means version 0.
-	var current int
-	err := db.QueryRow(`SELECT version FROM schema_version LIMIT 1`).Scan(&current)
-	if err != nil && err != sql.ErrNoRows {
-		return fmt.Errorf("migrate: read schema_version: %w", err)
+	// A second pool whose transactions take the write lock at BEGIN: only one
+	// program migrates, the others wait and then find the work done.
+	path := project.DBPath(projectRoot)
+	writer, err := sql.Open("sqlite", dsn(path)+"&_pragma=foreign_keys(1)&_txlock=immediate")
+	if err != nil {
+		return fmt.Errorf("migrate: sql.Open: %w", err)
 	}
-	// err == sql.ErrNoRows → current stays 0 (zero value)
+	defer writer.Close()
+	tx, err := writer.Begin()
+	if err != nil {
+		return fmt.Errorf("migrate: begin: %w", wrapSQLiteError(err))
+	}
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
+
+	if current, err = schemaVersion(tx); err != nil || current == len(migrations) {
+		return err
+	}
+	// db is another connection: it still reads the old state while tx holds the lock.
+	if current > 0 {
+		if err := backup(db, projectRoot, path, current); err != nil {
+			return fmt.Errorf("migrate: copy before upgrade: %w", err)
+		}
+	}
+
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)`); err != nil {
+		return fmt.Errorf("migrate: create schema_version: %w", err)
+	}
 
 	// Apply each migration whose 1-based index exceeds the current version.
 	for i, stmts := range migrations {
@@ -477,46 +579,24 @@ func migrate(db *sql.DB) error {
 			continue // already applied
 		}
 
-		tx, err := db.Begin()
-		if err != nil {
-			return fmt.Errorf("migrate: begin tx for V%d: %w", targetVersion, err)
-		}
-
 		if targetVersion == 19 {
 			exists, err := columnExists(tx, "ticket_log", "forced")
 			if err != nil {
-				_ = tx.Rollback()
 				return fmt.Errorf("migrate: V19 columnExists check: %w", err)
 			}
 			if exists {
-				// Column was already added outside of the migration system.
-				// Skip the ALTER TABLE and just bump schema_version.
-				if _, err := tx.Exec(`DELETE FROM schema_version`); err != nil {
-					_ = tx.Rollback()
-					return fmt.Errorf("migrate: V19 skip: clear schema_version: %w", err)
-				}
-				if _, err := tx.Exec(`INSERT INTO schema_version (version) VALUES (?)`, 19); err != nil {
-					_ = tx.Rollback()
-					return fmt.Errorf("migrate: V19 skip: write schema_version: %w", err)
-				}
-				if err := tx.Commit(); err != nil {
-					return fmt.Errorf("migrate: V19 skip: commit: %w", err)
-				}
-				current = 19
-				continue
+				continue // the column was added outside of the migration system
 			}
 		}
 
 		for _, stmt := range stmts {
 			if _, err := tx.Exec(stmt); err != nil {
-				_ = tx.Rollback()
 				return fmt.Errorf("migrate: V%d statement failed: %w", targetVersion, err)
 			}
 		}
 
 		if targetVersion == 8 {
 			if err := verifyV8Backfill(tx); err != nil {
-				_ = tx.Rollback()
 				return err
 			}
 			// After verifyV8Backfill passes, check for corrupt rows.
@@ -529,55 +609,45 @@ func migrate(db *sql.DB) error {
 
 		if targetVersion == 10 {
 			if err := verifyV10Backfill(tx); err != nil {
-				_ = tx.Rollback()
 				return err
 			}
 		}
 
 		if targetVersion == 12 {
 			if err := verifyV12Backfill(tx); err != nil {
-				_ = tx.Rollback()
 				return err
 			}
 		}
 
 		if targetVersion == 15 {
 			if err := verifyV16Backfill(tx); err != nil {
-				_ = tx.Rollback()
 				return err
 			}
 		}
 
 		if targetVersion == 17 {
 			if err := verifyV17Backfill(tx); err != nil {
-				_ = tx.Rollback()
 				return err
 			}
 		}
 
 		if targetVersion == 18 {
 			if err := verifyV18Backfill(tx); err != nil {
-				_ = tx.Rollback()
 				return err
 			}
 		}
 
-		// Keep exactly one row in schema_version using delete-then-insert.
-		if _, err := tx.Exec(`DELETE FROM schema_version`); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("migrate: clear schema_version for V%d: %w", targetVersion, err)
-		}
-		if _, err := tx.Exec(`INSERT INTO schema_version (version) VALUES (?)`, targetVersion); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("migrate: write schema_version for V%d: %w", targetVersion, err)
-		}
-
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("migrate: commit V%d: %w", targetVersion, err)
-		}
-
-		current = targetVersion
 	}
 
+	// Keep exactly one row in schema_version using delete-then-insert.
+	if _, err := tx.Exec(`DELETE FROM schema_version`); err != nil {
+		return fmt.Errorf("migrate: clear schema_version: %w", err)
+	}
+	if _, err := tx.Exec(`INSERT INTO schema_version (version) VALUES (?)`, len(migrations)); err != nil {
+		return fmt.Errorf("migrate: write schema_version: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("migrate: commit: %w", err)
+	}
 	return nil
 }

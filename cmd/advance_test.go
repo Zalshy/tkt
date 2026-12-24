@@ -24,7 +24,6 @@ func runAdvanceInDir(t *testing.T, dir string, args []string, setupFlags func())
 	savedForce := advanceForce
 	savedDryRun := advanceDryRun
 	savedExplain := advanceExplain
-	savedAs := advanceAs
 	defer func() {
 		rootDir = savedRootDir
 		advanceNote = savedNote
@@ -34,10 +33,9 @@ func runAdvanceInDir(t *testing.T, dir string, args []string, setupFlags func())
 		advanceForce = savedForce
 		advanceDryRun = savedDryRun
 		advanceExplain = savedExplain
-		advanceAs = savedAs
 		advanceCmd.SetOut(nil)
 		advanceCmd.SetIn(nil)
-		advanceCmd.SilenceErrors = false
+		advanceCmd.SetErr(nil)
 	}()
 
 	rootDir = dir
@@ -48,7 +46,6 @@ func runAdvanceInDir(t *testing.T, dir string, args []string, setupFlags func())
 	advanceForce = false
 	advanceDryRun = false
 	advanceExplain = false
-	advanceAs = ""
 
 	if setupFlags != nil {
 		setupFlags()
@@ -121,14 +118,23 @@ func TestAdvance_NoteFilePreservesMarkdown(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := runAdvanceInDir(t, dir, []string{id}, func() {
+	_, err := runAdvanceInDir(t, dir, []string{id}, func() {
 		advanceNoteFile = path
 	})
 	if err != nil {
 		t.Fatalf("runAdvance: %v", err)
 	}
-	if !strings.Contains(out, fmt.Sprintf("Note: %q", body)) {
-		t.Fatalf("output missing preserved note: %q", out)
+	database, err := db.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	var stored string
+	if err := database.QueryRow("SELECT body FROM ticket_log WHERE ticket_id = ? AND kind = 'transition'", id).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != body {
+		t.Fatalf("stored note = %q, want %q", stored, body)
 	}
 }
 
@@ -268,21 +274,13 @@ func TestAdvance_Success(t *testing.T) {
 		t.Fatalf("runAdvance: %v", err)
 	}
 
-	// Output must contain the transition line.
-	wantTransition := fmt.Sprintf("#%s  TODO → PLANNING", id)
-	if !strings.Contains(out, wantTransition) {
-		t.Errorf("expected %q in output, got: %q", wantTransition, out)
-	}
-	if !strings.Contains(out, "Session: impl-test-0001") {
-		t.Errorf("expected 'Session: impl-test-0001' in output, got: %q", out)
-	}
-	if !strings.Contains(out, `Note: "starting work"`) {
-		t.Errorf(`expected 'Note: "starting work"' in output, got: %q`, out)
+	if want := fmt.Sprintf("#%s  TODO → IN_PROGRESS\n", id); out != want {
+		t.Errorf("output = %q, want %q", out, want)
 	}
 }
 
 // TestAdvance_RoleViolation verifies that a role violation without --force prints
-// the §7 error format to stderr and returns an empty sentinel error (exit 1).
+// one line to stderr and returns an empty error (exit 1).
 func TestAdvance_RoleViolation(t *testing.T) {
 	dir := t.TempDir()
 	if err := runInitInDir(t, dir); err != nil {
@@ -297,22 +295,18 @@ func TestAdvance_RoleViolation(t *testing.T) {
 	// We also need a log entry so Execute can find the submitter; without one it falls
 	// back to created_by. The ticket was created with "seed-session" so the isolation
 	// check uses that, but the role check fires first.
-	_ = id
-
+	var stderr bytes.Buffer
 	_, err := runAdvanceInDir(t, dir, []string{id}, func() {
 		advanceNote = "approve"
+		advanceCmd.SetErr(&stderr)
 	})
-	// We expect a non-nil sentinel error (empty string) — same pattern as session no-session.
-	if err == nil {
-		t.Fatal("expected sentinel error for role violation, got nil")
+	if err == nil || err.Error() != "" {
+		t.Fatalf("err = %v, want an empty error", err)
 	}
-	if err.Error() != "" {
-		t.Errorf("expected empty sentinel error, got: %v", err)
+	want := fmt.Sprintf("#%s: transition PLANNING → IN_PROGRESS requires role 'architect', session impl-test-0002 has role 'implementer' (effective: 'implementer'); --force overrides and is recorded\n", id)
+	if stderr.String() != want {
+		t.Errorf("stderr = %q, want %q", stderr.String(), want)
 	}
-
-	// SilenceErrors was set; the real message went to stderr (we cannot easily capture
-	// os.Stderr in this test harness). We verify the command returned the sentinel.
-	// A more thorough test could redirect os.Stderr before the call.
 }
 
 // TestAdvance_DependencyWarning verifies that after a successful transition, an advisory
@@ -344,12 +338,12 @@ func TestAdvance_DependencyWarning(t *testing.T) {
 		t.Fatalf("runAdvance: %v", err)
 	}
 
-	wantWarning := fmt.Sprintf("Warning: #%s has 1 unresolved dependency", bID)
+	wantWarning := fmt.Sprintf("Warning: #%s has 1 unresolved dependency: #%s TODO\n", bID, aID)
 	if !strings.Contains(out, wantWarning) {
 		t.Errorf("expected %q in output, got: %q", wantWarning, out)
 	}
-	if !strings.Contains(out, "Transition recorded.") {
-		t.Errorf("expected 'Transition recorded.' in output, got: %q", out)
+	if n := strings.Count(out, "\n"); n != 2 {
+		t.Errorf("want the transition and one warning line, got: %q", out)
 	}
 }
 
@@ -392,7 +386,7 @@ func TestAdvance_WithHashPrefix(t *testing.T) {
 	}
 
 	// Output should still show the numeric id without the hash.
-	wantTransition := fmt.Sprintf("#%s  TODO → PLANNING", id)
+	wantTransition := fmt.Sprintf("#%s  TODO → IN_PROGRESS", id)
 	if !strings.Contains(out, wantTransition) {
 		t.Errorf("expected %q in output, got: %q", wantTransition, out)
 	}
@@ -417,8 +411,8 @@ func TestAdvance_MultiID_AllSuccess(t *testing.T) {
 		t.Fatalf("runAdvance multi-ID: %v", err)
 	}
 
-	want1 := fmt.Sprintf("#%s  TODO → PLANNING", id1)
-	want2 := fmt.Sprintf("#%s  TODO → PLANNING", id2)
+	want1 := fmt.Sprintf("#%s  TODO → IN_PROGRESS", id1)
+	want2 := fmt.Sprintf("#%s  TODO → IN_PROGRESS", id2)
 	if !strings.Contains(out, want1) {
 		t.Errorf("expected %q in output, got: %q", want1, out)
 	}
@@ -451,7 +445,7 @@ func TestAdvance_MultiID_PartialFailure(t *testing.T) {
 		t.Errorf("expected empty sentinel error, got: %v", err)
 	}
 	// Good ticket should appear in stdout.
-	want1 := fmt.Sprintf("#%s  TODO → PLANNING", id1)
+	want1 := fmt.Sprintf("#%s  TODO → IN_PROGRESS", id1)
 	if !strings.Contains(out, want1) {
 		t.Errorf("expected %q (success) in output, got: %q", want1, out)
 	}
@@ -530,7 +524,7 @@ func TestAdvance_DryRunExplainConflict(t *testing.T) {
 }
 
 // seedNamedSession inserts a session row with the given id, name, and role WITHOUT writing
-// the session file. Used to set up secondary (delegated) sessions.
+// the session file. Used to set up a second session.
 func seedNamedSession(t *testing.T, dir string, id string, name string, role string) {
 	t.Helper()
 	database, err := db.Open(dir)
@@ -545,103 +539,6 @@ func seedNamedSession(t *testing.T, dir string, id string, name string, role str
 		id, role, name,
 	); err != nil {
 		t.Fatalf("seedNamedSession: insert: %v", err)
-	}
-}
-
-// TestAdvanceAs_OrchestratorDelegates: orchestrator with valid --as arch session succeeds.
-func TestAdvanceAs_OrchestratorDelegates(t *testing.T) {
-	dir := t.TempDir()
-	if err := runInitInDir(t, dir); err != nil {
-		t.Fatalf("init: %v", err)
-	}
-	// Active session = orchestrator
-	seedSessionWithRole(t, dir, "orch-sess", "orchestrator")
-	// Delegated session = architect (not the active session file)
-	seedNamedSession(t, dir, "arch-sess", "alice-arch", "architect")
-	// Ticket in TODO state; TODO→PLANNING is valid for architect
-	id := seedTicketWithStatus(t, dir, "Delegate ticket", "TODO")
-
-	_, err := runAdvanceInDir(t, dir, []string{id}, func() {
-		advanceNote = "delegating as arch"
-		advanceAs = "alice-arch"
-	})
-	if err != nil {
-		t.Fatalf("expected success, got: %v", err)
-	}
-}
-
-// TestAdvanceAs_OrchestratorNoAs: orchestrator without --as returns hard error.
-func TestAdvanceAs_OrchestratorNoAs(t *testing.T) {
-	dir := t.TempDir()
-	if err := runInitInDir(t, dir); err != nil {
-		t.Fatalf("init: %v", err)
-	}
-	seedSessionWithRole(t, dir, "orch-no-as", "orchestrator")
-	id := seedTicketWithStatus(t, dir, "No as ticket", "TODO")
-
-	_, err := runAdvanceInDir(t, dir, []string{id}, func() {
-		advanceNote = "should fail"
-	})
-	if err == nil || !strings.Contains(err.Error(), "must use --as") {
-		t.Fatalf("expected 'must use --as' error, got: %v", err)
-	}
-}
-
-// TestAdvanceAs_NonOrchestratorWithAs: non-orchestrator session using --as returns hard error.
-func TestAdvanceAs_NonOrchestratorWithAs(t *testing.T) {
-	dir := t.TempDir()
-	if err := runInitInDir(t, dir); err != nil {
-		t.Fatalf("init: %v", err)
-	}
-	seedSessionWithRole(t, dir, "arch-with-as", "architect")
-	id := seedTicketWithStatus(t, dir, "Non orch with as", "TODO")
-
-	_, err := runAdvanceInDir(t, dir, []string{id}, func() {
-		advanceNote = "should fail"
-		advanceAs = "some-session"
-	})
-	if err == nil || !strings.Contains(err.Error(), "only valid for orchestrator") {
-		t.Fatalf("expected 'only valid for orchestrator' error, got: %v", err)
-	}
-}
-
-// TestAdvanceAs_UnknownSession: orchestrator + --as unknown name returns ErrNoSession.
-func TestAdvanceAs_UnknownSession(t *testing.T) {
-	dir := t.TempDir()
-	if err := runInitInDir(t, dir); err != nil {
-		t.Fatalf("init: %v", err)
-	}
-	seedSessionWithRole(t, dir, "orch-unknown-as", "orchestrator")
-	id := seedTicketWithStatus(t, dir, "Unknown as", "TODO")
-
-	_, err := runAdvanceInDir(t, dir, []string{id}, func() {
-		advanceNote = "should fail"
-		advanceAs = "nonexistent-session"
-	})
-	if err == nil {
-		t.Fatalf("expected error for unknown session, got nil")
-	}
-	if !strings.Contains(err.Error(), "nonexistent-session") && !strings.Contains(err.Error(), "no active session") {
-		t.Fatalf("expected error about unknown session, got: %v", err)
-	}
-}
-
-// TestAdvanceAs_MonitorSession: orchestrator + --as monitor session returns delegation error.
-func TestAdvanceAs_MonitorSession(t *testing.T) {
-	dir := t.TempDir()
-	if err := runInitInDir(t, dir); err != nil {
-		t.Fatalf("init: %v", err)
-	}
-	seedSessionWithRole(t, dir, "orch-monitor-as", "orchestrator")
-	seedNamedSession(t, dir, "monitor-sess", "mon-session", "monitor")
-	id := seedTicketWithStatus(t, dir, "Monitor as", "TODO")
-
-	_, err := runAdvanceInDir(t, dir, []string{id}, func() {
-		advanceNote = "should fail"
-		advanceAs = "mon-session"
-	})
-	if err == nil || !strings.Contains(err.Error(), "cannot delegate") {
-		t.Fatalf("expected 'cannot delegate' error, got: %v", err)
 	}
 }
 

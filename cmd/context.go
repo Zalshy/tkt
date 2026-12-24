@@ -40,10 +40,15 @@ var contextReadCmd = &cobra.Command{
 }
 
 var contextUpdateCmd = &cobra.Command{
-	Use:   "update <id> \"<title>\" \"<body>\"",
+	Use:   "update <id> [\"<title>\" \"<body>\"]",
 	Short: "Update a context entry",
-	Args:  cobra.ExactArgs(3),
-	RunE:  runContextUpdate,
+	Args: func(cmd *cobra.Command, args []string) error {
+		if len(args) == 3 || len(args) == 1 && cmd.Flags().Changed("for") {
+			return nil
+		}
+		return errors.New("context update: give <id> with a title and a body, --for, or both")
+	},
+	RunE: runContextUpdate,
 }
 
 var contextDeleteCmd = &cobra.Command{
@@ -54,6 +59,8 @@ var contextDeleteCmd = &cobra.Command{
 }
 
 func init() {
+	contextAddCmd.Flags().String("for", models.AudienceAll, "who the entry is for: all or architect")
+	contextUpdateCmd.Flags().String("for", "", "who the entry is for: all or architect (default: unchanged)")
 	contextCmd.AddCommand(contextAddCmd)
 	contextCmd.AddCommand(contextReadAllCmd)
 	contextCmd.AddCommand(contextReadCmd)
@@ -85,7 +92,8 @@ func runContextAdd(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("context add: load session: %w", err)
 	}
 
-	c, err := internalctx.Add(args[0], args[1], sess, database)
+	audience, _ := cmd.Flags().GetString("for")
+	c, err := internalctx.Add(args[0], args[1], audience, sess, database)
 	if err != nil {
 		return fmt.Errorf("context add: %w", err)
 	}
@@ -172,7 +180,18 @@ func runContextUpdate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("context update: load session: %w", err)
 	}
 
-	if err := internalctx.Update(id, args[1], args[2], sess, database); err != nil {
+	var title, body string
+	if len(args) == 3 {
+		title, body = args[1], args[2]
+	} else {
+		c, err := internalctx.Read(id, database)
+		if err != nil {
+			return fmt.Errorf("context update: %w", err)
+		}
+		title, body = c.Title, c.Body
+	}
+	audience, _ := cmd.Flags().GetString("for")
+	if err := internalctx.Update(id, title, body, audience, sess, database); err != nil {
 		if errors.Is(err, internalctx.ErrNotFound) {
 			return fmt.Errorf("context #%d not found", id)
 		}

@@ -24,6 +24,7 @@ type Transition struct {
 // so that adding a third role in the future does not silently break these entries.
 var transitions = []Transition{
 	{models.StatusTodo, models.StatusPlanning, nil, false},
+	{models.StatusTodo, models.StatusInProgress, nil, false},
 	{models.StatusTodo, models.StatusCanceled, nil, false},
 	{models.StatusPlanning, models.StatusInProgress, []models.Role{models.RoleArchitect}, true},
 	{models.StatusPlanning, models.StatusCanceled, nil, false},
@@ -55,10 +56,12 @@ func containsRole(roles []models.Role, r models.Role) bool {
 }
 
 // ValidateTransition checks whether the actor may move a ticket from → to.
+// tier is the ticket's tier; "critical" tickets may not skip PLANNING.
 // submitter is the session that last advanced the ticket (used for isolation checks).
 // When force is true, rule violations become a *ForceWarning instead of a hard error.
 func ValidateTransition(
 	from, to models.Status,
+	tier string,
 	actor *models.Session,
 	submitter *models.Session,
 	force bool,
@@ -86,7 +89,7 @@ func ValidateTransition(
 		}
 		allowedStr := strings.Join(roleStrs, "/")
 		violations = append(violations, fmt.Sprintf(
-			"transition %s → %s requires role '%s'\nCurrent session %s has role '%s' (effective: '%s')",
+			"transition %s → %s requires role '%s', session %s has role '%s' (effective: '%s')",
 			from, to, allowedStr, actor.Name, actor.Role, actor.EffectiveRole,
 		))
 	}
@@ -95,15 +98,19 @@ func ValidateTransition(
 	if found.RequiresDifferentSession {
 		if submitter == nil {
 			violations = append(violations, fmt.Sprintf(
-				"transition %s → %s requires a different session than the one that submitted\nSubmitted by: (unknown)  (cannot verify)",
+				"transition %s → %s requires a different session than the one that submitted (Submitted by: unknown, cannot verify)",
 				from, to,
 			))
 		} else if actor.Name == submitter.Name {
 			violations = append(violations, fmt.Sprintf(
-				"transition %s → %s requires a different session than the one that submitted\nSubmitted by: %s  (you)",
+				"transition %s → %s requires a different session than the one that submitted (Submitted by: %s, you)",
 				from, to, submitter.Name,
 			))
 		}
+	}
+
+	if from == models.StatusTodo && to == models.StatusInProgress && tier == tierCritical {
+		violations = append(violations, "tier 'critical' needs an approved plan: advance it to PLANNING first")
 	}
 
 	// Step 3: return.
@@ -116,13 +123,18 @@ func ValidateTransition(
 	return errors.New(strings.Join(violations, "; "))
 }
 
-// NextState returns the natural forward next state for from.
+const tierCritical = "critical"
+
+// NextState returns the natural forward next state for a ticket of this tier in from.
 // For states with a forward path, the forward direction is returned.
 // Returns an error for terminal states (VERIFIED, CANCELED) that have no natural next.
-func NextState(from models.Status) (models.Status, error) {
+func NextState(from models.Status, tier string) (models.Status, error) {
 	switch from {
 	case models.StatusTodo:
-		return models.StatusPlanning, nil
+		if tier == tierCritical {
+			return models.StatusPlanning, nil
+		}
+		return models.StatusInProgress, nil
 	case models.StatusPlanning:
 		return models.StatusInProgress, nil
 	case models.StatusInProgress:

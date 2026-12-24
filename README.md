@@ -2,9 +2,9 @@
   <img src="assets/tkt_logo_1.png" alt="tkt logo" width="60%"/>
 </p>
 
-A project-local CLI ticket system with role-based session isolation and a plan-first workflow. **Built for human + AI agent collaboration.**
+A project-local CLI ticket system. Write a precise ticket, let an agent do it, and verify the work from a second session. **Built for human + AI agent collaboration.**
 
-tkt is **LLM-CLI agnostic** — it ships an MCP server over stdio so any MCP-compatible tool (Claude Code, Claude Desktop, Cursor, Zed, or your own agent) can drive it without glue code.
+tkt is **LLM-CLI agnostic** — any agent that can run shell commands can drive it.
 
 <p align="center">
   <img src="assets/tkt_monitor_readme.gif" alt="tkt monitor" width="100%"/>
@@ -33,67 +33,58 @@ make install   # installs to $GOPATH/bin
 
 ## Quick start
 
+One ticket from start to end:
+
 ```bash
-tkt init                          # initialise a project
-tkt man minimal                   # read compact workflow/LLM guide
-tkt session --role architect      # declare your role
-tkt new "Fix the login bug"       # create a ticket
-tkt list --all                    # see the board
-tkt advance 1 --dry-run           # preflight transition checks
-tkt advance 1 --note "start"      # move it forward
-tkt show 1                        # inspect a ticket
+tkt init
+tkt session --role architect
+tkt new "Add a --limit flag to the export command" --description "Files: cmd/export.go, cmd/export_test.go
+Add --limit N. Write at most N rows. 0 means all. A negative N is an error.
+Tests: go test ./cmd"
+tkt start 1     # prints the prompt to give to an agent
 ```
+
+The agent reads the ticket, does the work, and moves it to `DONE`:
+
+```bash
+tkt --session impl-1 brief 1
+tkt --session impl-1 advance 1 --note "flag added, tests pass"
+```
+
+The architect reads the diff, runs the tests, and verifies:
+
+```bash
+tkt advance 1 --note "diff read, tests pass"
+```
+
+tkt does not touch git and does not run your tests. Write your own rules as context entries. `tkt brief` shows them to every agent, except those `--for architect`:
+
+```bash
+tkt context add "Git" "One branch per ticket. Commit before you move it to DONE."
+tkt context add "Tests" "Run the tests that the ticket names."
+tkt context add "Merge" "Run the tests again before you merge." --for architect
+```
+
+`tkt list --all` shows every ticket. `tkt man minimal` is the short guide for agents.
 
 ## Roles
 
-| Role | Can do |
+| Role | Does |
 |---|---|
-| `architect` | Create tickets, write and approve plans, verify completed work |
-| `implementer` | Pick up planned tickets, implement, submit for review |
+| `architect` | Writes tickets, starts them, approves plans, verifies work |
+| `implementer` | Reads the brief, does the work, moves it to `DONE` |
 
 Custom roles can be mapped to either built-in: `tkt role create security_expert --like architect` (names must match `[a-z][a-z0-9_]*` — no hyphens)
 
-### Orchestrator
-
-`orchestrator` is a built-in role — no `tkt role create` needed.
-
-```bash
-tkt session --role orchestrator
-```
-
-Orchestrator cannot act in its own name. Every write operation must be delegated to an existing active architect or implementer session using `--as`:
-
-```bash
-tkt advance <id> --as <session-name> --note "<note>"
-```
-
-`--as` must name an active session with role `architect` or `implementer`. The ticket log records the delegated session — the orchestrator is invisible in the audit trail. Omitting `--as` when running as orchestrator is a hard error.
-
 ### Concurrent agents in the same project
 
-`.tkt/session` is a single file pointer per project directory. If an orchestrator and the subagents it spawns all run `tkt` in the same directory, concurrent `tkt session --role X` calls race and silently overwrite each other's effective identity. Use the global `--session <id-or-name>` flag to resolve a specific session directly from the database for one invocation, bypassing the file pointer entirely:
+`.tkt/session` is a single file pointer per project directory. If several agents run `tkt` in the same directory, concurrent `tkt session --role X` calls race and silently overwrite each other's effective identity. Use the global `--session <id-or-name>` flag to resolve a specific session directly from the database for one invocation, bypassing the file pointer entirely:
 
 ```bash
 tkt --session <id-or-name> advance <id> --note "<note>"
 ```
 
-`--session` accepts either a session's ULID or its generated name, and is additive — omit it and behavior is unchanged. It's orthogonal to `--as`: `--session` controls which session resolves *you*; `--as` lets an orchestrator session act *as* another role. See [docs/global-flags.md](docs/global-flags.md).
-
-### Orchestrator
-
-`orchestrator` is a built-in role — no `tkt role create` needed.
-
-```bash
-tkt session --role orchestrator
-```
-
-Orchestrator cannot act in its own name. Every write operation must be delegated to an existing active architect or implementer session using `--as`:
-
-```bash
-tkt advance <id> --as <session-name> --note "<note>"
-```
-
-`--as` must name an active session with role `architect` or `implementer`. The ticket log records the delegated session — the orchestrator is invisible in the audit trail. Omitting `--as` when running as orchestrator is a hard error.
+`--session` accepts either a session's ULID or its generated name, and is additive — omit it and behavior is unchanged. See [docs/global-flags.md](docs/global-flags.md).
 
 ## Commands
 
@@ -110,24 +101,26 @@ tkt show <id> [--json]              Show a ticket with full log
 tkt man [page]                      Read built-in manuals (`tkt man minimal` for LLMs)
 tkt advance <id> --note/--note-file/--note-stdin  Move a ticket to the next state
 tkt advance <id> --dry-run/--explain  Preflight or explain transition checks
+tkt start <id>                      Open a ticket for an agent and print its prompt (architect)
 tkt plan <id>                       Write or revise a ticket plan (opens $EDITOR)
 tkt plan <id> --body/--stdin/--file Supply plan non-interactively
 tkt comment <id> "<msg>"            Add a comment to a ticket
 tkt comment <id> --body-file file.md Add shell-safe multiline comments
 tkt depends <id> --on <ids>         Declare ticket dependencies
-tkt tier <id> <tier>                Set ticket tier (critical|standard|low)
+tkt tier <id> <tier>                Set ticket tier (critical|standard|low); only an architect lowers critical
+tkt edit <id> [--title] [--description-file file.md]  Correct a TODO ticket (architect)
 tkt update <id> [--type <label>] [--attention <N>]  Update ticket type or attention level
+tkt brief <id>                      Print all an agent has to read for a ticket
 tkt context readall/add/update/delete  Manage project context entries
 tkt role create/list/delete         Manage custom roles
-tkt doc add/list/read/archive       Manage documents
-tkt doc add <slug> --body/--stdin/--file  Create a document non-interactively
+tkt doc add/update/list/read/archive  Manage documents
+tkt doc add "<title>" --body/--stdin/--file  Create a document from a title and a body
 tkt search <query>                  Substring search across ticket titles and descriptions
-tkt log <id> --tokens N             Record token/tool/duration usage against a ticket
+tkt log <id> --tokens/--input/--output N [--model name] [--turns N]  Record usage on a ticket
 tkt stats [--window 7d] [--json]    Show activity-based project statistics
 tkt archive <id>                    Archive a VERIFIED ticket (terminal state)
 tkt cleanup                         Expire stale sessions and run maintenance
 tkt monitor                         Read-only TUI dashboard (auto-refreshes every 3s)
-tkt mcp                             Start MCP server (stdio transport)
 ```
 
 ## Built-in manuals
@@ -139,30 +132,15 @@ tkt mcp                             Start MCP server (stdio transport)
 ## Ticket lifecycle
 
 ```
-TODO → PLANNING → IN_PROGRESS → DONE → VERIFIED → ARCHIVED
+TODO → IN_PROGRESS → DONE → VERIFIED → ARCHIVED
+TODO → PLANNING → IN_PROGRESS    (critical tickets)
 ```
 
-### The PLANNING step
+The ticket is the plan. Say which files to change, what to do, and which tests to run. The session that moved a ticket to `DONE` cannot verify it.
 
-PLANNING is the core of tkt's workflow — and what sets it apart from a simple task tracker.
+### Critical tickets
 
-When a ticket enters PLANNING, the architect writes a plan: exact files to touch, function signatures, edge cases, test strategy. No code is written yet. The plan is a contract, not a sketch.
-
-Once written, the plan must be approved by a **different session** before implementation can begin. The state machine enforces this — the same session that wrote the plan cannot advance it to IN_PROGRESS. This is not just a process rule; it is structurally impossible to bypass without a recorded violation.
-
-When the implementer picks up the ticket, the plan is **frozen**. Any deviation during implementation must be logged as a comment explaining why. The architect reviews the final code against the frozen plan at DONE — not against their memory of what they intended.
-
-The result: every piece of work has a written, reviewed, timestamped specification that exists before a single line of code is written. The audit trail is complete and tamper-evident.
-
-```
-PLANNING      Implementer picks up + writes plan
-                          ↓
-IN_PROGRESS   Architect approves
-                          ↓
-DONE          Implementer executes
-                          ↓
-VERIFIED      Architect verifies
-```
+A ticket of tier `critical` goes through `PLANNING` first. `tkt start` then asks the agent for a plan only. A different architect session approves it before any code is written. Only an architect may lower a ticket from `critical`.
 
 ## Stats
 
@@ -178,19 +156,11 @@ tkt stats --type feature --verified
 tkt stats --json
 ```
 
-## MCP server
+## Upgrading to 0.7.0
 
-tkt ships a built-in MCP server over stdio, compatible with any MCP-capable LLM tool:
-
-```
-command:   tkt
-args:      ["mcp"]
-transport: stdio
-```
-
-Run `tkt init` in a project for the exact snippet to paste into your tool's config.
-
-The MCP server exposes read tools such as `tkt_list_tickets`, `tkt_show_ticket`, `tkt_search_tickets`, `tkt_stats` (including `window`), `tkt_list_man_pages`, and `tkt_read_man_page`, plus write/admin tools when not started with `--readonly`.
+- The database is upgraded on first use. A copy is kept as `.tkt/db.sqlite.v<old version>.bak`.
+- All users of one project must update together.
+- The MCP server is gone. If you need it, stay on v0.6.0.
 
 ## Development setup
 
@@ -200,7 +170,7 @@ After cloning, install the pre-push Git hook (one-time per clone):
 make install-hooks
 ```
 
-The hook runs `go test ./...` before every push and blocks the push if any unit test fails.
+Before each push, the hook runs the leak guard and then all tests, end-to-end tests included. The leak guard checks what is being pushed, branch and tag names included. Put words that must never be published in `.git/private-words`, one per line.
 
 ## License
 

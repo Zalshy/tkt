@@ -1,6 +1,7 @@
 package ticket
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zalshy/tkt/internal/log"
 	"github.com/zalshy/tkt/internal/models"
 )
 
@@ -554,6 +556,64 @@ func Update(id string, mainType *string, attentionLevel *int, db *sql.DB) (*mode
 	}
 
 	return GetByID(stripped, db)
+}
+
+// Edit changes the title and/or description of a TODO ticket and logs the
+// names of the changed fields, which it also returns. A nil field is left alone.
+func Edit(id string, title, description *string, actor *models.Session, db *sql.DB) (*models.Ticket, []string, error) {
+	t, err := GetByID(id, db)
+	if err != nil {
+		return nil, nil, err
+	}
+	if t.Status != models.StatusTodo {
+		return nil, nil, fmt.Errorf("ticket #%d is %s; only TODO tickets can be edited", t.ID, t.Status)
+	}
+
+	var changed, setClauses []string
+	var args []any
+	if title != nil && *title != t.Title {
+		changed = append(changed, "title")
+		setClauses = append(setClauses, "title = ?")
+		args = append(args, *title)
+	}
+	if description != nil && *description != t.Description {
+		changed = append(changed, "description")
+		setClauses = append(setClauses, "description = ?")
+		args = append(args, *description)
+	}
+	if len(changed) == 0 {
+		return t, nil, nil
+	}
+
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("ticket.Edit: begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+
+	// The state is checked again here: the ticket may be started meanwhile.
+	query := "UPDATE tickets SET " + strings.Join(setClauses, ", ") +
+		", updated_at = datetime('now') WHERE id = ? AND status = 'TODO' AND deleted_at IS NULL"
+	result, err := tx.ExecContext(ctx, query, append(args, t.ID)...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("ticket.Edit: exec: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return nil, nil, fmt.Errorf("ticket.Edit: rows affected: %w", err)
+	}
+	if affected == 0 {
+		return nil, nil, fmt.Errorf("ticket #%d is no longer TODO; only TODO tickets can be edited", t.ID)
+	}
+	body := "edited: " + strings.Join(changed, ", ")
+	if err := log.Append(ctx, t.ID, "message", body, nil, nil, actor, false, tx); err != nil {
+		return nil, nil, fmt.Errorf("ticket.Edit: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, fmt.Errorf("ticket.Edit: commit: %w", err)
+	}
+	return t, changed, nil
 }
 
 // ptr returns a pointer to a time.Time value (helper for nullable scan).

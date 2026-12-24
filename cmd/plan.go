@@ -138,15 +138,21 @@ func runPlan(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// readBodyFlags reads content from whichever of --body, --stdin, or --file was supplied.
+// readBodyFlags is rawBodyFlags without the surrounding white space.
+func readBodyFlags(cmd *cobra.Command, prefix string) (string, error) {
+	body, err := rawBodyFlags(cmd, prefix)
+	return strings.TrimSpace(body), err
+}
+
+// rawBodyFlags reads content from whichever of --body, --stdin, or --file was supplied.
 // prefix is used in error messages (e.g. "plan", "doc add").
 // Returns ("", nil) when no flag is set — caller should fall through to $EDITOR.
-func readBodyFlags(cmd *cobra.Command, prefix string) (string, error) {
+func rawBodyFlags(cmd *cobra.Command, prefix string) (string, error) {
 	body, err := cmd.Flags().GetString("body")
 	if err != nil {
 		return "", fmt.Errorf("%s: get --body flag: %w", prefix, err)
 	}
-	if body = strings.TrimSpace(body); body != "" {
+	if strings.TrimSpace(body) != "" {
 		return body, nil
 	}
 
@@ -159,8 +165,8 @@ func readBodyFlags(cmd *cobra.Command, prefix string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("%s: read stdin: %w", prefix, err)
 		}
-		body = strings.TrimSpace(string(raw))
-		if body == "" {
+		body = string(raw)
+		if strings.TrimSpace(body) == "" {
 			return "", fmt.Errorf("%s: body is empty", prefix)
 		}
 		return body, nil
@@ -175,8 +181,8 @@ func readBodyFlags(cmd *cobra.Command, prefix string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("%s: read file: %w", prefix, err)
 		}
-		body = strings.TrimSpace(string(raw))
-		if body == "" {
+		body = string(raw)
+		if strings.TrimSpace(body) == "" {
 			return "", fmt.Errorf("%s: body is empty", prefix)
 		}
 		return body, nil

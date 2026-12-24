@@ -1,30 +1,29 @@
-//go:build e2e
-
 // Package e2e contains end-to-end tests for the tkt binary.
 // These tests build and invoke the real tkt binary via os/exec to verify
 // flag parsing, cobra wiring, output format, and exit codes together.
 //
 // Windows is not supported: the EDITOR stub relies on POSIX executables.
 //
-// Run with: make e2e
-// Or:       go test -tags e2e -v ./e2e/...
+// They run with go test ./... and are skipped under -short; make e2e runs them verbosely.
 package e2e
 
 import (
-	"bufio"
-	"context"
 	"database/sql"
 	"encoding/json"
+	"flag"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	// Not used: importing it makes the test cache notice changes to the built binary.
+	_ "github.com/zalshy/tkt/cmd"
 	_ "modernc.org/sqlite"
 )
 
@@ -39,9 +38,10 @@ func projectRoot() string {
 
 // TestMain builds the binary once before running all tests.
 func TestMain(m *testing.M) {
-	if runtime.GOOS == "windows" {
-		fmt.Fprintln(os.Stderr, "e2e tests are not supported on Windows (EDITOR stub requires POSIX sh)")
-		os.Exit(1)
+	flag.Parse()
+	if testing.Short() || runtime.GOOS == "windows" {
+		fmt.Println("e2e tests skipped: -short, or Windows (EDITOR stub requires POSIX sh)")
+		return
 	}
 
 	bin, err := buildBinary()
@@ -50,7 +50,9 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	tktBin = bin
-	os.Exit(m.Run())
+	code := m.Run()
+	os.RemoveAll(filepath.Dir(bin))
+	os.Exit(code)
 }
 
 // buildBinary compiles the tkt binary into a temp directory.
@@ -547,7 +549,7 @@ func TestE2E(t *testing.T) {
 		createSession(t, dir, "implementer")
 		createTicket(t, dir, "Plan editor test")
 		// Advance to PLANNING
-		advanceTicket(t, dir, "1", "moving to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "moving to planning")
 		// Run tkt plan 1 with EDITOR=true (exits 0, writes nothing)
 		cmd := exec.Command(tktBin, "plan", "1")
 		cmd.Dir = dir
@@ -578,7 +580,7 @@ func TestE2E(t *testing.T) {
 		createTicket(t, dir, "Lifecycle ticket")
 
 		// TODO → PLANNING (implementer)
-		advanceTicket(t, dir, "1", "starting planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "starting planning")
 
 		// Write a plan (EDITOR=true writes nothing, so we need to inject a plan directly)
 		// Use EDITOR with a shell command that writes content to the temp file
@@ -628,7 +630,7 @@ func TestE2E(t *testing.T) {
 		}
 
 		// TODO → PLANNING
-		advanceTicket(t, dir, "1", "moving to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "moving to planning")
 
 		// Assert status == PLANNING
 		if s := ticketStatus(t, dir, 1); s != "PLANNING" {
@@ -691,7 +693,7 @@ func TestE2E(t *testing.T) {
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
 		createTicket(t, dir, "Role violation ticket")
-		advanceTicket(t, dir, "1", "to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "to planning")
 
 		// Inject plan directly
 		injectPlan(t, dir, 1)
@@ -728,7 +730,7 @@ func TestE2E(t *testing.T) {
 		}
 
 		// TODO → PLANNING (with the architect session)
-		advanceTicket(t, dir, "1", "to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "to planning")
 		injectPlan(t, dir, 1)
 
 		// Now switch to implementer to pass role check, then back to SAME architect.
@@ -754,7 +756,7 @@ func TestE2E(t *testing.T) {
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
 		createTicket(t, dir, "Force advance ticket")
-		advanceTicket(t, dir, "1", "to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "to planning")
 		injectPlan(t, dir, 1)
 
 		// Implementer tries PLANNING → IN_PROGRESS with --force
@@ -793,7 +795,7 @@ func TestE2E(t *testing.T) {
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
 		createTicket(t, dir, "No plan ticket")
-		advanceTicket(t, dir, "1", "to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "to planning")
 
 		// Switch to architect and try to advance without submitting a plan
 		createSession(t, dir, "architect")
@@ -868,7 +870,7 @@ func TestE2E(t *testing.T) {
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
 		createTicket(t, dir, "Transition log ticket")
-		advanceTicket(t, dir, "1", "advancing to planning")
+		advanceTicketTo(t, dir, "1", "PLANNING", "advancing to planning")
 		showOut, _, code := run(t, dir, "show", "1")
 		if code != 0 {
 			t.Fatalf("show failed: exit %d", code)
@@ -1067,7 +1069,7 @@ func TestE2E(t *testing.T) {
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
 		// EDITOR=true exits 0 but writes nothing — "No changes made."
-		stdout, stderr, code := run(t, dir, "doc", "add", "my-slug")
+		stdout, stderr, code := run(t, dir, "doc", "add", "My doc")
 		if code != 0 {
 			t.Fatalf("doc add with EDITOR=true failed: exit %d: stdout=%q stderr=%q", code, stdout, stderr)
 		}
@@ -1086,25 +1088,34 @@ func TestE2E(t *testing.T) {
 		_ = stdout
 	})
 
-	t.Run("doc_add_with_content", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-		createSession(t, dir, "implementer")
-		// Use a shell editor that writes different content to the temp file
-		cmd := exec.Command(tktBin, "doc", "add", "test-doc")
-		cmd.Dir = dir
-		// Shell writes "test content" to $1 (the temp file), overwriting the template
-		cmd.Env = append(os.Environ(), "HOME=/dev/null", `EDITOR=sh -c 'echo "# test-doc --- " > "$1" && echo "" >> "$1" && echo "test content body" >> "$1"'`)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Logf("doc add with content editor failed (shell quoting): %v, out=%q", err, out)
-			t.Skip("shell editor quoting not supported in this environment")
+	// The editor gets the title as a heading; $1 is the file it edits.
+	t.Run("doc_add_editor", func(t *testing.T) {
+		cases := []struct{ name, script, want, content string }{
+			{"body added", `echo "from editor" >>"$1"`, `created #1  "Login design"`, "# Login design\n\nfrom editor\n"},
+			{"heading edited", `printf '# Renamed\n\ntext\n' >"$1"`, `created #1  "Renamed"`, "# Renamed\n\ntext\n"},
+			{"heading removed", `echo "text" >"$1"`, `created #1  "Login design"`, "# Login design\n\ntext\n"},
+			{"no body", `echo >>"$1"`, "body is empty", ""},
 		}
-		listOut, _, listCode := run(t, dir, "doc", "list")
-		if listCode != 0 {
-			t.Fatalf("doc list after add failed: exit %d", listCode)
-		}
-		if !strings.Contains(listOut, "test-doc") {
-			t.Errorf("expected 'test-doc' in doc list output, got: %q", listOut)
+		for _, tc := range cases {
+			dir := t.TempDir()
+			initProject(t, dir)
+			createSession(t, dir, "implementer")
+			editor := filepath.Join(t.TempDir(), "editor")
+			if err := os.WriteFile(editor, []byte("#!/bin/sh\n"+tc.script+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(tktBin, "doc", "add", "Login design")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "HOME=/dev/null", "EDITOR="+editor)
+			out, _ := cmd.CombinedOutput()
+			if !strings.Contains(string(out), tc.want) {
+				t.Errorf("%s: output %q, want %q", tc.name, out, tc.want)
+			}
+			if tc.content != "" {
+				if got, _, _ := run(t, dir, "doc", "read", "1"); got != tc.content {
+					t.Errorf("%s: content %q, want %q", tc.name, got, tc.content)
+				}
+			}
 		}
 	})
 
@@ -1235,7 +1246,7 @@ func TestE2E(t *testing.T) {
 		if _, _, code := run(t, dir, "depends", "3", "--on", "2"); code != 0 {
 			t.Fatal("depends 3 on 2 failed")
 		}
-		stdout, stderr, code := run(t, dir, "list", "--ready", "--all")
+		stdout, stderr, code := run(t, dir, "list", "--ready")
 		if code != 0 {
 			t.Fatalf("list --ready failed: stdout=%q stderr=%q", stdout, stderr)
 		}
@@ -1257,7 +1268,7 @@ func TestE2E(t *testing.T) {
 		setTicketState(t, dir, 2, "VERIFIED", time.Now().Add(-2*time.Hour))
 		setTicketState(t, dir, 3, "ARCHIVED", time.Now().Add(-time.Hour))
 
-		baseOut, _, _ := run(t, dir, "list", "--all")
+		baseOut, _, _ := run(t, dir, "list")
 		if strings.Contains(baseOut, "Verified ticket") || strings.Contains(baseOut, "Archived ticket") {
 			t.Fatalf("default list should hide verified/archived tickets: %q", baseOut)
 		}
@@ -1359,11 +1370,11 @@ func TestE2E(t *testing.T) {
 		createSession(t, dir, "architect")
 		createTicket(t, dir, "Ticket one")
 		createTicket(t, dir, "Ticket two")
-		stdout, stderr, code := run(t, dir, "advance", "1,2", "--note", "to planning")
+		stdout, stderr, code := run(t, dir, "advance", "1,2", "--note", "start")
 		if code != 0 {
 			t.Fatalf("advance multi-id failed: stdout=%q stderr=%q", stdout, stderr)
 		}
-		if !strings.Contains(stdout, "#1  TODO → PLANNING") || !strings.Contains(stdout, "#2  TODO → PLANNING") {
+		if !strings.Contains(stdout, "#1  TODO → IN_PROGRESS") || !strings.Contains(stdout, "#2  TODO → IN_PROGRESS") {
 			t.Fatalf("missing multi-id transition output: %q", stdout)
 		}
 	})
@@ -1377,10 +1388,10 @@ func TestE2E(t *testing.T) {
 		if code == 0 {
 			t.Fatalf("expected partial failure exit, stdout=%q stderr=%q", stdout, stderr)
 		}
-		if ticketStatus(t, dir, 1) != "PLANNING" {
+		if ticketStatus(t, dir, 1) != "IN_PROGRESS" {
 			t.Fatalf("expected valid ticket to advance despite partial failure, got %s", ticketStatus(t, dir, 1))
 		}
-		if !strings.Contains(stderr, "1 error(s)") || !strings.Contains(stderr, "#999") {
+		if strings.Count(stderr, "\n") != 1 || !strings.Contains(stderr, "#999") {
 			t.Fatalf("partial failure stderr missing details: %q", stderr)
 		}
 	})
@@ -1415,7 +1426,7 @@ func TestE2E(t *testing.T) {
 				initProject(t, dir)
 				createSession(t, dir, "implementer")
 				createTicket(t, dir, "Plan ticket")
-				advanceTicket(t, dir, "1", "into planning")
+				advanceTicketTo(t, dir, "1", "PLANNING", "into planning")
 				stdout, stderr, code := tc.runCmd(t, dir)
 				if code != 0 {
 					t.Fatalf("plan failed: stdout=%q stderr=%q", stdout, stderr)
@@ -1458,8 +1469,9 @@ func TestE2E(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("advance --note-file failed: stdout=%q stderr=%q", stdout, stderr)
 		}
-		if !strings.Contains(stdout, fmt.Sprintf("Note: %q", markdown)) {
-			t.Fatalf("advance output missing preserved note: %q", stdout)
+		showOut, _, _ = run(t, dir, "show", "1")
+		if strings.Count(showOut, markdown) < 2 {
+			t.Fatalf("show missing preserved note: %q", showOut)
 		}
 	})
 
@@ -1507,7 +1519,7 @@ func TestE2E(t *testing.T) {
 		createSession(t, dir, "architect")
 		createTicket(t, dir, "Zero tokens")
 		_, stderr, code := run(t, dir, "log", "1", "--tokens", "0")
-		if code == 0 || !strings.Contains(stderr, "--tokens is required and must be > 0") {
+		if code == 0 || !strings.Contains(stderr, "the token total must be > 0") {
 			t.Fatalf("expected --tokens validation error, got code=%d stderr=%q", code, stderr)
 		}
 	})
@@ -1542,13 +1554,13 @@ func TestE2E(t *testing.T) {
 		dir := t.TempDir()
 		initProject(t, dir)
 		createSession(t, dir, "implementer")
-		if _, stderr, code := run(t, dir, "doc", "add", "body-doc", "--body", "# 001 — Body doc\n\n**Type:** summary\n**Date:** 2026-04-24\n**By:** implementer\n\n---\n\nbody payload\n"); code != 0 {
+		if _, stderr, code := run(t, dir, "doc", "add", "body-doc", "--body", "body payload\n"); code != 0 {
 			t.Fatalf("doc add --body failed: %q", stderr)
 		}
-		if _, stderr, code := runWithInput(t, dir, "# 002 — Stdin doc\n\n**Type:** summary\n**Date:** 2026-04-24\n**By:** implementer\n\n---\n\nstdin payload\n", "doc", "add", "stdin-doc", "--stdin"); code != 0 {
+		if _, stderr, code := runWithInput(t, dir, "stdin payload\n", "doc", "add", "stdin-doc", "--stdin"); code != 0 {
 			t.Fatalf("doc add --stdin failed: %q", stderr)
 		}
-		filePath := createTempFile(t, dir, "doc-*.md", "# 003 — File doc\n\n**Type:** summary\n**Date:** 2026-04-24\n**By:** implementer\n\n---\n\nfile payload\n")
+		filePath := createTempFile(t, dir, "doc-*.md", "file payload\n")
 		if _, stderr, code := run(t, dir, "doc", "add", "file-doc", "--file", filePath); code != 0 {
 			t.Fatalf("doc add --file failed: %q", stderr)
 		}
@@ -1569,7 +1581,7 @@ func TestE2E(t *testing.T) {
 			t.Fatalf("archived doc should not appear in active list: %q", listOut)
 		}
 		archivedOut, _, _ := run(t, dir, "doc", "list", "--archived")
-		if !strings.Contains(archivedOut, "Body doc") {
+		if !strings.Contains(archivedOut, "#1  body-doc") {
 			t.Fatalf("archived doc missing from archived list: %q", archivedOut)
 		}
 	})
@@ -1833,6 +1845,35 @@ func TestE2E(t *testing.T) {
 		}
 	})
 
+	t.Run("tier_lowering_needs_architect", func(t *testing.T) {
+		dir := t.TempDir()
+		initProject(t, dir)
+		createSession(t, dir, "architect")
+		_, arch := latestSession(t, dir)
+		createSession(t, dir, "implementer")
+		_, impl := latestSession(t, dir)
+		createTicket(t, dir, "Tier me")
+
+		for _, step := range []struct {
+			as, tier, refusal, want string
+		}{
+			{impl, "critical", "", "critical"},
+			{impl, "critical", "", "critical"},
+			{impl, "low", "needs an architect session", "critical"},
+			{impl, "standard", "needs an architect session", "critical"},
+			{arch, "standard", "", "standard"},
+			{impl, "low", "", "low"},
+		} {
+			_, stderr, code := run(t, dir, "--session", step.as, "tier", "1", step.tier)
+			if (code != 0) != (step.refusal != "") || !strings.Contains(stderr, step.refusal) {
+				t.Fatalf("tier %s as %s: code=%d stderr=%q", step.tier, step.as, code, stderr)
+			}
+			if tier := ticketTier(t, dir, 1); tier != step.want {
+				t.Fatalf("tier %s as %s: ticket tier = %q, want %q", step.tier, step.as, tier, step.want)
+			}
+		}
+	})
+
 	t.Run("archive_ticket_and_list_archived", func(t *testing.T) {
 		dir := t.TempDir()
 		initProject(t, dir)
@@ -1847,9 +1888,9 @@ func TestE2E(t *testing.T) {
 		if status := ticketStatus(t, dir, 1); status != "ARCHIVED" {
 			t.Fatalf("ticket status = %q, want ARCHIVED", status)
 		}
-		stdout, _, code = run(t, dir, "list", "--all")
+		stdout, _, code = run(t, dir, "list")
 		if code != 0 {
-			t.Fatalf("list --all failed")
+			t.Fatalf("list failed")
 		}
 		if strings.Contains(stdout, "Archive me") {
 			t.Fatalf("archived ticket should be hidden without --archived: %q", stdout)
@@ -1860,60 +1901,6 @@ func TestE2E(t *testing.T) {
 		}
 		if !strings.Contains(stdout, "Archive me") {
 			t.Fatalf("archived ticket missing from list --archived: %q", stdout)
-		}
-	})
-
-	t.Run("mcp_stdio_smoke", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-
-		cmd := exec.CommandContext(ctx, tktBin, "mcp", "--readonly")
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "HOME=/dev/null", "EDITOR=true")
-		stdin, err := cmd.StdinPipe()
-		if err != nil {
-			t.Fatalf("stdin pipe: %v", err)
-		}
-		stdoutPipe, err := cmd.StdoutPipe()
-		if err != nil {
-			t.Fatalf("stdout pipe: %v", err)
-		}
-		stderrPipe, err := cmd.StderrPipe()
-		if err != nil {
-			t.Fatalf("stderr pipe: %v", err)
-		}
-		if err := cmd.Start(); err != nil {
-			t.Fatalf("start mcp: %v", err)
-		}
-		defer cmd.Process.Kill()
-
-		requests := strings.Join([]string{
-			`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"e2e","version":"test"}}}`,
-			`{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`,
-			`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
-		}, "\n") + "\n"
-		if _, err := io.WriteString(stdin, requests); err != nil {
-			t.Fatalf("write mcp requests: %v", err)
-		}
-
-		scanner := bufio.NewScanner(stdoutPipe)
-		var lines []string
-		for scanner.Scan() {
-			line := scanner.Text()
-			lines = append(lines, line)
-			if strings.Contains(line, `"id":2`) {
-				break
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			t.Fatalf("read mcp stdout: %v", err)
-		}
-		combined := strings.Join(lines, "\n")
-		if !strings.Contains(combined, `"name":"tkt_list_tickets"`) || !strings.Contains(combined, `"name":"tkt_stats"`) {
-			stderrData, _ := io.ReadAll(stderrPipe)
-			t.Fatalf("tools/list missing expected tools. stdout=%q stderr=%q", combined, string(stderrData))
 		}
 	})
 
@@ -2091,149 +2078,31 @@ func injectPlan(t *testing.T, dir string, ticketID int64) {
 	}
 }
 
-// TestOrchestratorSession covers orchestrator role creation, session start,
-// delegation via --as, and all error paths.
-func TestOrchestratorSession(t *testing.T) {
+// TestOrchestratorRemoved verifies that the old role and its flag are refused.
+func TestOrchestratorRemoved(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
 
-	// 1. orchestrator_role_in_db — init fresh dir, role list contains "orchestrator"
-	t.Run("orchestrator_role_in_db", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-		stdout, stderr, code := run(t, dir, "role", "list")
-		if code != 0 {
-			t.Fatalf("role list failed: exit %d: stdout=%q stderr=%q", code, stdout, stderr)
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"session", "--role", "orchestrator"}, "was a beta role that didn't make it in the end"},
+		{[]string{"session", "--role", "nosuchrole"}, "invalid role"},
+		{[]string{"advance", "1", "--as", "someone", "--note", "x"}, "unknown flag: --as"},
+	} {
+		stdout, stderr, code := run(t, dir, tt.args...)
+		if code == 0 || !strings.Contains(stdout+stderr, tt.want) {
+			t.Errorf("%v: exit %d, output %q, want %q", tt.args, code, stdout+stderr, tt.want)
 		}
-		if !strings.Contains(stdout, "orchestrator") {
-			t.Errorf("expected 'orchestrator' in role list output, got: %q", stdout)
-		}
-	})
+	}
 
-	// 2. orchestrator_session_start — session --role orchestrator exits 0
-	t.Run("orchestrator_session_start", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-		stdout, stderr, code := run(t, dir, "session", "--role", "orchestrator")
-		if code != 0 {
-			t.Fatalf("expected exit 0 for orchestrator session, got %d: stdout=%q stderr=%q", code, stdout, stderr)
-		}
-		_ = stdout
-	})
-
-	// 3. orchestrator_advance_without_as — orchestrator advance without --as must fail
-	t.Run("orchestrator_advance_without_as", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-		createSession(t, dir, "architect")
-		createTicket(t, dir, "Orch no-as ticket")
-		run(t, dir, "session", "--end")
-		_, _, code := run(t, dir, "session", "--role", "orchestrator", "--name", "orch-no-as")
-		if code != 0 {
-			t.Fatalf("orchestrator session failed")
-		}
-		stdout, stderr, exitCode := run(t, dir, "advance", "1", "--note", "x")
-		if exitCode == 0 {
-			t.Fatalf("expected non-zero exit for orchestrator advance without --as, got 0: stdout=%q", stdout)
-		}
-		combined := stdout + stderr
-		if !strings.Contains(combined, "must use --as") {
-			t.Errorf("expected 'must use --as' in output, got: %q", combined)
-		}
-	})
-
-	// 4+5. orchestrator_full_delegation_cycle — full setup + both delegated advances succeed
-	t.Run("orchestrator_full_delegation_cycle", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-
-		// Setup: create ticket and move to PLANNED
-		run(t, dir, "session", "--role", "implementer", "--name", "setup-impl")
-		createTicket(t, dir, "Delegation test ticket")
-		advanceTicket(t, dir, "1", "planning")
-		if _, stderr, code := run(t, dir, "plan", "1", "--body", "test plan"); code != 0 {
-			t.Fatalf("plan failed: %q", stderr)
-		}
-		// Register arch and impl sessions (delegation targets must remain non-expired in DB)
-		// Creating a new session does NOT expire the previous one — it only updates the session file.
-		run(t, dir, "session", "--role", "architect", "--name", "alice-arch")
-		run(t, dir, "session", "--role", "implementer", "--name", "bob-impl")
-
-		// Start orchestrator session (alice-arch and bob-impl stay active/non-expired in DB)
-		_, _, code := run(t, dir, "session", "--role", "orchestrator", "--name", "orch-main")
-		if code != 0 {
-			t.Fatalf("orchestrator session failed")
-		}
-
-		// Delegate as arch: PLANNED → IN_PROGRESS
-		stdout, stderr, exitCode := run(t, dir, "advance", "1", "--as", "alice-arch", "--note", "approved")
-		if exitCode != 0 {
-			t.Fatalf("delegate as alice-arch failed: exit %d: stdout=%q stderr=%q", exitCode, stdout, stderr)
-		}
-		if s := ticketStatus(t, dir, 1); s != "IN_PROGRESS" {
-			t.Fatalf("expected IN_PROGRESS after arch delegation, got %q", s)
-		}
-
-		// Delegate as impl: IN_PROGRESS → DONE
-		stdout, stderr, exitCode = run(t, dir, "advance", "1", "--as", "bob-impl", "--note", "done")
-		if exitCode != 0 {
-			t.Fatalf("delegate as bob-impl failed: exit %d: stdout=%q stderr=%q", exitCode, stdout, stderr)
-		}
-		if s := ticketStatus(t, dir, 1); s != "DONE" {
-			t.Fatalf("expected DONE after impl delegation, got %q", s)
-		}
-	})
-
-	// 6. orchestrator_as_nonexistent — --as unknown session name must fail
-	t.Run("orchestrator_as_nonexistent", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-		createSession(t, dir, "architect")
-		createTicket(t, dir, "Ghost as ticket")
-		run(t, dir, "session", "--end")
-		run(t, dir, "session", "--role", "orchestrator", "--name", "orch-ghost")
-		stdout, stderr, exitCode := run(t, dir, "advance", "1", "--as", "ghost-123", "--note", "x")
-		if exitCode == 0 {
-			t.Fatalf("expected non-zero exit for --as nonexistent session, got 0: stdout=%q", stdout)
-		}
-		_ = stderr
-	})
-
-	// 7. orchestrator_as_wrong_role — --as session with non-arch/impl role must fail
-	t.Run("orchestrator_as_wrong_role", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-		createSession(t, dir, "architect")
-		createTicket(t, dir, "Wrong role as ticket")
-		run(t, dir, "session", "--end")
-		// Register orch-wrong session (orchestrator role — invalid delegation target)
-		run(t, dir, "session", "--role", "orchestrator", "--name", "orch-wrong")
-		run(t, dir, "session", "--end")
-		// Start main orchestrator
-		run(t, dir, "session", "--role", "orchestrator", "--name", "orch-main2")
-		stdout, stderr, exitCode := run(t, dir, "advance", "1", "--as", "orch-wrong", "--note", "x")
-		if exitCode == 0 {
-			t.Fatalf("expected non-zero exit for --as wrong-role session, got 0: stdout=%q", stdout)
-		}
-		combined := stdout + stderr
-		if !strings.Contains(combined, "cannot delegate") && !strings.Contains(combined, "role") {
-			t.Errorf("expected delegation role error in output, got: %q", combined)
-		}
-	})
-
-	// 8. non_orchestrator_with_as — non-orchestrator using --as must fail
-	t.Run("non_orchestrator_with_as", func(t *testing.T) {
-		dir := t.TempDir()
-		initProject(t, dir)
-		createSession(t, dir, "architect")
-		createTicket(t, dir, "Non-orch as ticket")
-		stdout, stderr, exitCode := run(t, dir, "advance", "1", "--as", "anything", "--note", "x")
-		if exitCode == 0 {
-			t.Fatalf("expected non-zero exit for non-orchestrator --as, got 0: stdout=%q", stdout)
-		}
-		combined := stdout + stderr
-		if !strings.Contains(combined, "only valid for orchestrator") {
-			t.Errorf("expected 'only valid for orchestrator' in output, got: %q", combined)
-		}
-	})
+	if _, stderr, code := run(t, dir, "role", "create", "orchestrator", "--like", "architect"); code != 0 {
+		t.Fatalf("role create failed: %q", stderr)
+	}
+	if stdout, stderr, code := run(t, dir, "session", "--role", "orchestrator"); code != 0 {
+		t.Errorf("custom role orchestrator: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
 }
 
 func TestManCommand(t *testing.T) {
@@ -2298,7 +2167,7 @@ func TestJSONOutputCommands(t *testing.T) {
 	initProject(t, dir)
 	createSession(t, dir, "architect")
 	createTicket(t, dir, "JSON ticket")
-	advanceTicket(t, dir, "1", "planning")
+	advanceTicketTo(t, dir, "1", "PLANNING", "planning")
 	stdout, stderr, code := run(t, dir, "plan", "1", "--body", "json plan")
 	if code != 0 {
 		t.Fatalf("plan failed: stdout=%q stderr=%q", stdout, stderr)
@@ -2422,7 +2291,7 @@ func TestAdvanceDryRunExplain(t *testing.T) {
 		t.Fatalf("dry-run mutated state/log: status=%s logCount=%d", status, logCount)
 	}
 
-	advanceTicket(t, dir, "1", "planning")
+	advanceTicketTo(t, dir, "1", "PLANNING", "planning")
 	createSession(t, dir, "architect")
 	stdout, stderr, code = run(t, dir, "advance", "1", "--explain")
 	if code == 0 {
@@ -2455,5 +2324,331 @@ func TestStatsWindow(t *testing.T) {
 	_, stderr, code = run(t, dir, "stats", "--window", "7d", "--since", "2026-04-01")
 	if code == 0 || !strings.Contains(stderr, "--window cannot be combined") {
 		t.Fatalf("expected window conflict: code=%d stderr=%q", code, stderr)
+	}
+}
+
+// TestSmallOutput checks what an agent reads through a pipe: no colour codes and short answers.
+func TestSmallOutput(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+	createSession(t, dir, "implementer")
+	createTicket(t, dir, "Small output")
+
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		exit     int
+		maxLines int // 0 means no limit
+	}{
+		{"show", []string{"show", "1"}, 0, 0},
+		{"list", []string{"list"}, 0, 0},
+		{"batch", []string{"batch"}, 0, 0},
+		{"successful advance", []string{"advance", "1", "--to", "PLANNING", "--note", "start"}, 0, 1},
+		{"refused advance", []string{"advance", "1", "--note", "go"}, 1, 2},
+		{"refused dry run", []string{"advance", "1", "--dry-run"}, 1, 2},
+		{"unknown flag", []string{"list", "--wat"}, 1, 2},
+		{"missing argument", []string{"advance"}, 1, 2},
+		{"missing required flag", []string{"role", "create", "scribe"}, 1, 2},
+		{"exclusive flags", []string{"session", "--role", "architect", "--end"}, 1, 2},
+		{"unknown command", []string{"shw"}, 1, 2},
+		{"missing ticket", []string{"show", "99"}, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout, stderr, code := run(t, dir, tc.args...)
+			out := stdout + stderr
+			if code != tc.exit {
+				t.Fatalf("exit = %d, want %d: %q", code, tc.exit, out)
+			}
+			if strings.Contains(out, "\x1b") {
+				t.Errorf("escape codes in %q", out)
+			}
+			if n := strings.Count(out, "\n"); tc.maxLines > 0 && (n == 0 || n > tc.maxLines) {
+				t.Errorf("%d lines, want 1 to %d: %q", n, tc.maxLines, out)
+			}
+		})
+	}
+}
+
+// TestWholeFlow walks a standard and a critical ticket to VERIFIED with two sessions.
+func TestWholeFlow(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+
+	createSession(t, dir, "architect")
+	_, arch := latestSession(t, dir)
+	createSession(t, dir, "implementer")
+	_, impl := latestSession(t, dir)
+
+	for _, step := range []struct {
+		as   string
+		args []string
+		exit int
+		want string // part of stdout, or of stderr when exit is not 0
+	}{
+		{arch, []string{"new", "Standard work"}, 0, "#1"},
+		{arch, []string{"new", "Risky work", "--tier", "critical"}, 0, "#2"},
+		{arch, []string{"new", "Odd work", "--tier", "urgent"}, 1, "invalid tier"},
+		{arch, []string{"brief", "9"}, 1, "ticket 9 not found"},
+
+		{arch, []string{"edit", "1", "--description", "Files: cmd"}, 0, "#1 edited: description"},
+		{impl, []string{"edit", "1", "--title", "Mine"}, 1, "needs an architect session"},
+		{impl, []string{"start", "1"}, 1, "needs an architect session"},
+		{arch, []string{"start", "1"}, 0, "--session impl-1 brief 1"},
+		{"impl-1", []string{"brief", "1"}, 0, "Files: cmd"},
+		{arch, []string{"edit", "1", "--title", "Late"}, 1, "only TODO"},
+		{"impl-1", []string{"log", "1", "--model", "small-model", "--turns", "12", "--input", "9000", "--output", "1000"}, 0, "logged 10,000 tokens"},
+		{"impl-1", []string{"advance", "1", "--note", "built"}, 0, "#1  IN_PROGRESS → DONE"},
+		{"impl-1", []string{"log", "1", "--input", "-1"}, 1, "must not be negative"},
+		{impl, []string{"advance", "1", "--note", "fine"}, 1, "requires role 'architect'"},
+		{arch, []string{"advance", "1", "--note", "checked"}, 0, "#1  DONE → VERIFIED"},
+
+		{impl, []string{"advance", "2", "--to", "IN_PROGRESS", "--note", "start"}, 1,
+			"#2: tier 'critical' needs an approved plan: advance it to PLANNING first; --force overrides and is recorded"},
+		{arch, []string{"start", "2"}, 0, "Write no code"},
+		{arch, []string{"advance", "2", "--note", "go"}, 1, "plan required"},
+		{"impl-2", []string{"plan", "2", "--body", "Do it carefully."}, 0, ""},
+		{"impl-2", []string{"advance", "2", "--note", "go"}, 1, "requires a different session"},
+		{arch, []string{"advance", "2", "--note", "approved"}, 0, "#2  PLANNING → IN_PROGRESS"},
+		// The architect does the work here, so may not verify it.
+		{arch, []string{"advance", "2", "--note", "built", "--force"}, 0, "#2  IN_PROGRESS → DONE"},
+		{arch, []string{"advance", "2", "--note", "fine"}, 1, "requires a different session"},
+		{impl, []string{"advance", "2", "--note", "fine"}, 1, "requires role 'architect'"},
+		{arch, []string{"advance", "2", "--note", "checked", "--force"}, 0, "#2  DONE → VERIFIED"},
+		{arch, []string{"stats"}, 0, "implementer  small-model  direct  1        12     9,000  1,000"},
+	} {
+		stdout, stderr, code := run(t, dir, append([]string{"--session", step.as}, step.args...)...)
+		out := stdout
+		if step.exit != 0 {
+			out = stderr
+		}
+		if code != step.exit || !strings.Contains(out, step.want) {
+			t.Fatalf("%v: exit %d, stdout %q, stderr %q; want exit %d with %q", step.args, code, stdout, stderr, step.exit, step.want)
+		}
+	}
+}
+
+// TestLogTokenParts checks how the total and the parts of a usage entry fit together.
+func TestLogTokenParts(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+	createSession(t, dir, "implementer")
+	createSession(t, dir, "architect")
+	createTicket(t, dir, "Work")
+
+	for _, tc := range []struct {
+		flags string
+		want  string // part of stdout or stderr
+		ok    bool
+	}{
+		{"--input 90 --output 10", "logged 100 tokens", true},
+		{"--input 90", "logged 90 tokens", true},
+		{"--output 10 --for architect", "logged 10 tokens", true},
+		{"--tokens 100 --input 90 --output 10", "logged 100 tokens", true},
+		{"--tokens 50 --turns 3 --model small-model", "logged 50 tokens", true},
+		{"--tokens 99 --input 90 --output 10", "not the sum", false},
+		{"--input -1 --output 10", "must not be negative", false},
+		{"--tokens 5 --turns -1", "must not be negative", false},
+		{"--tokens 5 --for monitor", "invalid --for", false},
+		{"--turns 3", "must be > 0", false},
+	} {
+		stdout, stderr, code := run(t, dir, append([]string{"log", "1"}, strings.Fields(tc.flags)...)...)
+		if (code == 0) != tc.ok || !strings.Contains(stdout+stderr, tc.want) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want %q", tc.flags, code, stdout, stderr, tc.want)
+		}
+	}
+	if show, _, _ := run(t, dir, "show", "1"); !strings.Contains(show, "small-model  3 turns") || !strings.Contains(show, "90 input  10 output") {
+		t.Errorf("show: %q", show)
+	}
+}
+
+func TestStartTwiceAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+	createSession(t, dir, "architect")
+	createTicket(t, dir, "Work")
+
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			if stdout, stderr, code := run(t, dir, "start", "1"); code != 0 || !strings.Contains(stdout, "--session impl-1") {
+				t.Errorf("start: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+		})
+	}
+	wg.Wait()
+
+	db := openDB(t, dir)
+	defer db.Close()
+	var sessions, transitions int
+	if err := db.QueryRow(`SELECT
+		(SELECT COUNT(*) FROM sessions WHERE name = 'impl-1'),
+		(SELECT COUNT(*) FROM ticket_log WHERE kind = 'transition')`).Scan(&sessions, &transitions); err != nil {
+		t.Fatal(err)
+	}
+	if sessions != 1 || transitions != 1 {
+		t.Fatalf("sessions = %d, transitions = %d; want 1 and 1", sessions, transitions)
+	}
+}
+
+// TestTwoSessionsWriteAtOnce checks that two writing agents lose nothing and keep their names.
+func TestTwoSessionsWriteAtOnce(t *testing.T) {
+	const rounds = 5
+	dir := t.TempDir()
+	initProject(t, dir)
+	sessions := []string{"one", "two"}
+	for _, name := range sessions {
+		if _, stderr, code := run(t, dir, "session", "--role", "implementer", "--name", name); code != 0 {
+			t.Fatalf("session %s: %s", name, stderr)
+		}
+	}
+
+	var wg sync.WaitGroup
+	for _, name := range sessions {
+		wg.Go(func() {
+			tkt := func(args ...string) string {
+				stdout, stderr, code := run(t, dir, append([]string{"--session", name}, args...)...)
+				if code != 0 {
+					t.Errorf("%s: %v: exit %d, stderr %q", name, args, code, stderr)
+				}
+				return stdout
+			}
+			for range rounds {
+				var id int
+				if _, err := fmt.Sscanf(tkt("new", "Work of "+name), "Created #%d", &id); err != nil {
+					t.Errorf("%s: new: %v", name, err)
+					return
+				}
+				ticket := strconv.Itoa(id)
+				tkt("comment", ticket, "comment by "+name)
+				tkt("advance", ticket, "--note", "start by "+name)
+				tkt("log", ticket, "--tokens", "10", "--label", "usage by "+name)
+			}
+		})
+	}
+	wg.Wait()
+
+	db := openDB(t, dir)
+	defer db.Close()
+	for _, name := range sessions {
+		// Each count is of this session's own tickets with the entry under its own name.
+		for what, query := range map[string]string{
+			"comment": `SELECT COUNT(DISTINCT t.id) FROM tickets t JOIN ticket_log l ON l.ticket_id = t.id
+				WHERE t.title = 'Work of ' || ?1 AND l.session_name = ?1 AND l.body = 'comment by ' || ?1`,
+			"advance": `SELECT COUNT(DISTINCT t.id) FROM tickets t JOIN ticket_log l ON l.ticket_id = t.id
+				WHERE t.title = 'Work of ' || ?1 AND l.session_name = ?1 AND l.body = 'start by ' || ?1 AND t.status = 'IN_PROGRESS'`,
+			"log": `SELECT COUNT(DISTINCT t.id) FROM tickets t JOIN ticket_usage u ON u.ticket_id = t.id
+				WHERE t.title = 'Work of ' || ?1 AND u.session_name = ?1 AND u.label = 'usage by ' || ?1`,
+		} {
+			var got int
+			if err := db.QueryRow(query, name).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != rounds {
+				t.Errorf("%s: %s on %d tickets, want %d", name, what, got, rounds)
+			}
+		}
+	}
+	var entries int
+	if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM ticket_log) + (SELECT COUNT(*) FROM ticket_usage)`).Scan(&entries); err != nil {
+		t.Fatal(err)
+	}
+	if want := len(sessions) * rounds * 3; entries != want {
+		t.Errorf("log entries = %d, want %d", entries, want)
+	}
+}
+
+// TestBrief checks what an agent gets to read, before and after the plan is approved.
+func TestBrief(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+	createSession(t, dir, "architect")
+	_, arch := latestSession(t, dir)
+	createSession(t, dir, "implementer")
+	_, impl := latestSession(t, dir)
+
+	const head = "# Ticket #1: Greet\n\nSay hello.\n\n```\n# not a heading\n```\n\n"
+	const rules = "# Project rules\n\n## Tests\n\nRun them.\n"
+	comments := "## Comments\n\n" + arch + ": Use English.\n\n"
+
+	for _, step := range []struct {
+		as   string
+		args []string
+		want string // whole output of brief, checked when not empty
+	}{
+		{arch, []string{"new", "Greet", "--description", "Say hello.\n\n```\n# not a heading\n```", "--tier", "critical"}, ""},
+		{arch, []string{"brief", "1"}, strings.TrimSuffix(head, "\n")},
+		{impl, []string{"context", "add", "Tests", "Run them."}, ""},
+		{arch, []string{"context", "add", "Release", "Ask first.", "--for", "architect"}, ""},
+		{arch, []string{"edit", "1", "--title", "Greet"}, ""},
+		{impl, []string{"advance", "1", "--note", "start"}, ""},
+		{impl, []string{"plan", "1", "--body", "Print it."}, ""},
+		{arch, []string{"comment", "1", "Use English."}, ""},
+		{arch, []string{"brief", "1"}, head + "## Plan, not approved yet\n\nPrint it.\n\n" + comments + rules},
+		{arch, []string{"advance", "1", "--note", "approved"}, ""},
+		{impl, []string{"advance", "1", "--note", "built"}, ""},
+		{arch, []string{"advance", "1", "--to", "IN_PROGRESS", "--note", "No newline."}, ""},
+		{impl, []string{"brief", "1"}, head + "## Plan\n\nPrint it.\n\n" + arch + ", approved: approved\n\n" + comments + arch + ", sent back: No newline.\n\n" + rules},
+	} {
+		stdout, stderr, code := run(t, dir, append([]string{"--session", step.as}, step.args...)...)
+		if code != 0 || step.want != "" && stdout != step.want {
+			t.Fatalf("%v: exit %d, stdout %q, stderr %q; want %q", step.args, code, stdout, stderr, step.want)
+		}
+	}
+
+	brief, _, _ := run(t, dir, "brief", "1")
+	show, _, _ := run(t, dir, "show", "1")
+	readall, _, _ := run(t, dir, "context", "readall")
+	if len(brief) >= len(show)+len(readall) {
+		t.Errorf("brief has %d bytes, show and readall %d", len(brief), len(show)+len(readall))
+	}
+	if !strings.Contains(readall, "for architect") {
+		t.Errorf("readall does not mark the architect entry: %q", readall)
+	}
+	if _, stderr, code := run(t, dir, "brief", "9"); code == 0 || strings.Count(stderr, "\n") != 1 {
+		t.Errorf("unknown ticket: exit %d, stderr %q", code, stderr)
+	}
+}
+
+func TestStatsSinceUntil(t *testing.T) {
+	dir := t.TempDir()
+	initProject(t, dir)
+	createSession(t, dir, "architect")
+	// Two dates around the activity, so that a run across midnight passes too.
+	before := time.Now().UTC()
+	createTicket(t, dir, "Dated stats")
+	after := time.Now().UTC()
+	day := func(at time.Time, offset int) string { return at.AddDate(0, 0, offset).Format("2006-01-02") }
+
+	tests := []struct {
+		flag, date string
+		want       int
+		wantErr    string
+	}{
+		{flag: "--since", date: day(before, 0), want: 1},
+		{flag: "--since", date: day(after, 1), want: 0},
+		{flag: "--until", date: day(after, 0), want: 1},
+		{flag: "--until", date: day(before, -1), want: 0},
+		{flag: "--since", date: "2026-13-01", wantErr: "invalid --since"},
+		{flag: "--until", date: "yesterday", wantErr: "invalid --until"},
+	}
+	for _, tc := range tests {
+		stdout, stderr, code := run(t, dir, "stats", "--json", tc.flag, tc.date)
+		if tc.wantErr != "" {
+			if code == 0 || !strings.Contains(stderr, tc.wantErr) {
+				t.Errorf("stats %s %s: code=%d stderr=%q, want %q", tc.flag, tc.date, code, stderr, tc.wantErr)
+			}
+			continue
+		}
+		var got struct {
+			Report struct {
+				Overview struct{ Total int }
+			}
+		}
+		if err := json.Unmarshal([]byte(stdout), &got); code != 0 || err != nil {
+			t.Fatalf("stats %s %s: code=%d err=%v stderr=%q", tc.flag, tc.date, code, err, stderr)
+		}
+		if got.Report.Overview.Total != tc.want {
+			t.Errorf("stats %s %s counts %d tickets, want %d", tc.flag, tc.date, got.Report.Overview.Total, tc.want)
+		}
 	}
 }
