@@ -80,7 +80,7 @@ func (s screen) item(x, y, w, rows int, t Ticket) {
 	if t.Implementer != "" {
 		agent, name = s.color(t.Implementer), strings.ToUpper(t.Implementer)
 	}
-	if s.lanes { // by agent, whose name is already beside it
+	if s.kind == showLanes { // by agent, whose name is already beside it
 		owner = agent
 	}
 	color, fill, faded := s.ground(x, y, w, rows, t.Status, owner, agent)
@@ -97,7 +97,7 @@ func (s screen) item(x, y, w, rows int, t Ticket) {
 	s.put(x+2, y, id, style{fg: faded, bold: true})
 	s.right(x+w-1, y, since, style{fg: faded, bold: review})
 	room := w - len(id) - width(since) - 5
-	if rows == 1 && w >= 48 && t.Implementer != "" && !s.lanes {
+	if rows == 1 && w >= 48 && t.Implementer != "" && s.kind != showLanes {
 		chip := " " + clip(name, w/3) + " "
 		fg, bg := agent, mix(agent, .26)
 		if verified {

@@ -32,12 +32,14 @@ type screen struct {
 	agents map[string]string // Lanes: "N AGENTS" by architect, before any ticket is cut
 }
 
-// View draws the board in the layout that fits the window, or Lanes.
+// View draws the board in the layout that fits the window, Lanes or the timeline.
 func (m Model) View() string {
 	s := screen{grid: newGrid(m.width, m.height), Model: m, w: m.width, h: m.height, colors: assignColors(m.data.names())}
 	switch {
-	case m.lanes:
+	case m.kind == showLanes:
 		s.lanesView()
+	case m.kind == showTimeline:
+		s.timeline()
 	case s.w >= fullWidth && s.h >= fullHeight:
 		s.full()
 	case s.w >= compactWidth && s.h >= compactHeight:

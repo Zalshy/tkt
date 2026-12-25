@@ -283,14 +283,8 @@ func (s screen) flat(all []Ticket, open, bottom int) {
 // tiny lists the agents, those with a review first.
 func (s screen) tiny(all []Ticket, bottom int) {
 	lanes := s.group(all)
-	var architects []Architect
 	var agents []agent
 	for _, ln := range lanes {
-		a := Architect{Name: ln.architect}
-		if i := slices.IndexFunc(s.data.Architects, func(o Architect) bool { return o.Name == a.Name }); i >= 0 {
-			a = s.data.Architects[i]
-		}
-		architects = append(architects, a)
 		for _, ag := range ln.agents {
 			// Reviews first, the longest waiting leading, and verified last.
 			slices.SortStableFunc(ag.tickets, func(a, b Ticket) int {
@@ -309,7 +303,7 @@ func (s screen) tiny(all []Ticket, bottom int) {
 		return cmp.Compare(urgency(a.tickets[0]), urgency(b.tickets[0]))
 	})
 
-	s.summary(architects)
+	s.summary(s.architectsOf(lanes))
 	if bottom > 1 {
 		stats, gap := s.shortStats()
 		s.counts(1, gap, stats)
@@ -336,6 +330,19 @@ func (s screen) tiny(all []Ticket, bottom int) {
 	if open > shown && room > 0 {
 		s.put(3, 2+shown, fmt.Sprintf("+%d MORE", open-shown), style{fg: mid})
 	}
+}
+
+// architectsOf returns the architect of each lane, only named if its session
+// has ended.
+func (s screen) architectsOf(lanes []lane) (architects []Architect) {
+	for _, ln := range lanes {
+		a := Architect{Name: ln.architect}
+		if i := slices.IndexFunc(s.data.Architects, func(o Architect) bool { return o.Name == a.Name }); i >= 0 {
+			a = s.data.Architects[i]
+		}
+		architects = append(architects, a)
+	}
+	return architects
 }
 
 // urgency puts review before work, and work before verified.

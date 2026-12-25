@@ -85,6 +85,7 @@ func seed(database *sql.DB) {
 		{35, "Faster start page", "standard", opus, "impl-35", 230, 225, 190, 180},
 		{34, "Rename categories", "standard", pay, "impl-34", 350, 345, 310, 300},
 		{33, "Fix footer links", "low", pay, "impl-33", 410, 405, 370, 360},
+		{51, "Validate coupon codes", "standard", opus, "impl-51", 36, 33, 22, 0},
 		{46, "Rate limit the login", "critical", pay, "", 0, 0, 0, 0},
 		{45, "Export orders as CSV", "standard", web, "", 0, 0, 0, 0},
 		{47, "Dark mode for invoices", "standard", web, "", 0, 0, 0, 0},
@@ -130,6 +131,11 @@ func seed(database *sql.DB) {
 			exec(`UPDATE tickets SET status = ?, updated_at = datetime('now', ?) WHERE id = ?`, status, ago(step.at), t.id)
 		}
 	}
+
+	// One ticket was sent back from review.
+	exec(`INSERT INTO ticket_log (ticket_id, session_name, kind, body, from_state, to_state, created_at)
+		VALUES (51, ?, 'transition', 'sent back', 'DONE', 'IN_PROGRESS', datetime('now', ?))`, opus, ago(16))
+	exec(`UPDATE tickets SET status = 'IN_PROGRESS', updated_at = datetime('now', ?) WHERE id = 51`, ago(16))
 
 	// Recorded now, so that it counts as today's; one older entry does not.
 	for _, u := range []struct {
