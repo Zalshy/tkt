@@ -37,9 +37,16 @@ func clip(s string, w int) string { return ansi.Truncate(s, max(w, 0), "…") }
 
 // put writes s from (x, y) and returns the column after it.
 func (g grid) put(x, y int, s string, st style) int {
+	if y < 0 || y >= len(g) {
+		return x
+	}
 	for _, r := range s {
 		w := width(string(r))
-		if w == 0 || x+w > len(g[y]) {
+		if w == 0 {
+			continue
+		}
+		if x < 0 || x+w > len(g[y]) {
+			x += w // outside the window
 			continue
 		}
 		c := cell{string(r), st}

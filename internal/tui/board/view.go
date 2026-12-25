@@ -3,7 +3,6 @@ package board
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -12,11 +11,13 @@ import (
 )
 
 const (
-	minWidth, minHeight = 120, 40
-	margin              = 6  // where the content starts; it ends as far from the right
-	gap                 = 3  // between columns
-	minArchitect        = 34 // narrowest architect box that still reads
-	moreWidth           = 10 // room kept for "+N MORE"
+	fullWidth, fullHeight       = 120, 40
+	columnsWidth, columnsHeight = 90, 12
+
+	margin       = 6  // where the content starts; it ends as far from the right
+	gap          = 3  // between columns
+	minArchitect = 34 // narrowest architect box that still reads
+	moreWidth    = 10 // room kept for "+N MORE"
 )
 
 // screen is one frame being drawn.
@@ -27,12 +28,21 @@ type screen struct {
 	colors map[string]string
 }
 
-// View draws the board.
+// View draws the board in the layout that fits the window.
 func (m Model) View() string {
-	if m.width < minWidth || m.height < minHeight {
-		return clip(fmt.Sprintf("WINDOW TOO SMALL, NEEDS %d X %d", minWidth, minHeight), m.width)
-	}
 	s := screen{grid: newGrid(m.width, m.height), Model: m, w: m.width, h: m.height, colors: assignColors(m.data.names())}
+	switch {
+	case s.w >= fullWidth && s.h >= fullHeight:
+		s.full()
+	case s.w >= columnsWidth && s.h >= columnsHeight:
+		s.columns()
+	default:
+		s.list()
+	}
+	return s.String()
+}
+
+func (s screen) full() {
 	s.box(1, 0, s.w-2, s.h, dim, "", false)
 	s.header()
 	s.architects()
@@ -40,9 +50,9 @@ func (m Model) View() string {
 		title, color string
 		tickets      []Ticket
 	}{
-		{"WORK", green, m.data.Work},
-		{"REVIEW", amber, m.data.Review},
-		{"VERIFIED", green, m.data.Verified},
+		{"WORK", green, s.data.Work},
+		{"REVIEW", amber, s.data.Review},
+		{"VERIFIED", green, s.data.Verified},
 	}
 	top, height := 10, s.h-23
 	for i, c := range columns {
@@ -55,7 +65,6 @@ func (m Model) View() string {
 	s.queue(s.h - 12)
 	s.log(s.h - 9)
 	s.prompt(s.h - 4)
-	return s.String()
 }
 
 // names lists the sessions that can be seen, to give them colours: the
@@ -92,31 +101,38 @@ func (s screen) header() {
 	s.put(margin, 1, "TKT // BOARD", style{fg: green, bold: true})
 	s.right(right, 1, s.now.Format("15:04:05"), style{fg: mid})
 
+	s.counts(2, 4, append(s.stats(), stat{"TOKENS TODAY", tokens(s.data.TokensToday), green}))
+	s.put(margin, 3, strings.Repeat("─", s.w-2*margin), style{fg: mid})
+}
+
+type stat struct{ label, value, color string }
+
+// stats counts the tickets by where they are.
+func (s screen) stats() []stat {
 	d := s.data
-	x := margin
-	for _, stat := range []struct{ label, value, color string }{
+	return []stat{
 		{"TODO", fmt.Sprint(len(d.Queue)), green},
 		{"WORK", fmt.Sprint(len(d.Work)), green},
 		{"REVIEW", fmt.Sprint(len(d.Review)), amber},
 		{"VERIFIED", fmt.Sprint(len(d.Verified)), green},
-		{"TOKENS TODAY", tokens(d.TokensToday), green},
-	} {
-		x = s.put(x, 2, stat.label+" ", style{fg: mid})
-		x = s.put(x, 2, stat.value, style{fg: stat.color, bold: true}) + 4
 	}
+}
 
-	var share float64
-	if all := len(d.Queue) + len(d.Work) + len(d.Review) + len(d.Verified); all > 0 {
-		share = float64(len(d.Verified)) / float64(all)
+// counts writes the stats centred on a row, as far as whole ones fit.
+func (s screen) counts(y, gap int, stats []stat) {
+	total, shown := -gap, 0
+	for _, c := range stats {
+		w := len(c.label) + 1 + len(c.value) + gap
+		if total+w > s.w-2 {
+			break
+		}
+		total, shown = total+w, shown+1
 	}
-	start := max(s.w-70, x+len("PROJECT ")+4)
-	size := s.w - 11 - start
-	done := int(math.Round(float64(size) * share))
-	s.right(start-1, 2, "PROJECT", style{fg: mid})
-	s.put(start, 2, strings.Repeat("▊", done), style{fg: green})
-	s.put(start+done, 2, strings.Repeat("▊", size-done), style{fg: mix(green, .14)})
-	s.right(right, 2, fmt.Sprintf("%.0f%%", share*100), style{fg: green, bold: true})
-	s.put(margin, 3, strings.Repeat("─", s.w-2*margin), style{fg: mid})
+	x := (s.w - total) / 2
+	for _, c := range stats[:shown] {
+		x = s.put(x, y, c.label+" ", style{fg: mid})
+		x = s.put(x, y, c.value, style{fg: c.color, bold: true}) + gap
+	}
 }
 
 func (s screen) architects() {
@@ -267,15 +283,25 @@ func (s screen) card(x, y, w int, t Ticket) {
 
 // light draws the bar of a working ticket, with a light that runs along it.
 func (s screen) light(x, y, n int, color, fill string) {
-	const period = 24 // frames
-	head := float64(s.frame%period) / period * float64(n+6)
+	head := s.lightHead(n)
 	for i := range n {
-		share := .22
-		if d := head - float64(i); d >= 0 {
-			share += .78 * max(0, 1-d*.17)
-		}
+		share := .22 + .78*glow(head, i, .17)
 		s.put(x+i, y, "▊", style{fg: blend(color, fill, share), bg: fill})
 	}
+}
+
+// lightHead is where the light is along n cells.
+func (s screen) lightHead(n int) float64 {
+	const period = 24 // frames
+	return float64(s.frame%period) / period * float64(n+6)
+}
+
+// glow is how bright cell i is, fading behind the head of the light.
+func glow(head float64, i int, fade float64) float64 {
+	if d := head - float64(i); d >= 0 {
+		return max(0, 1-d*fade)
+	}
+	return 0
 }
 
 // line draws a ticket that has no room for a box.
@@ -354,21 +380,34 @@ func verb(e Event) string {
 }
 
 func (s screen) prompt(y int) {
+	const quit = "Q QUIT"
+	s.status(margin, y, s.w-2*margin-len(quit)-6)
+	x := s.put(s.w-margin-len(quit), y, "Q", style{fg: green, bold: true}) + 1
+	s.put(x, y, "QUIT", style{fg: mid})
+}
+
+// status writes what needs attention, in at most room cells, and the cursor.
+func (s screen) status(x, y, room int) {
 	line, color := "NOTHING NEEDS ATTENTION", green
-	if len(s.data.Review) > 0 {
-		oldest := slices.MaxFunc(s.data.Review, func(a, b Ticket) int { return cmp.Compare(a.InStep, b.InStep) })
-		line = fmt.Sprintf("#%d AWAITS REVIEW", oldest.ID)
+	if review := s.waiting(); len(review) > 0 {
+		line = fmt.Sprintf("#%d AWAITS REVIEW", review[0].ID)
 	}
 	if s.err != nil {
-		line, color = "LOAD FAILED: "+strings.ToUpper(s.err.Error()), amber
+		line, color = s.failure(), amber
 	}
-	const quit = "Q QUIT"
-	x := s.put(margin, y, "> "+clip(line, s.w-2*margin-width(quit)-6)+" ", style{fg: color, bold: true})
+	x = s.put(x, y, "> "+clip(line, room)+" ", style{fg: color, bold: true})
 	if s.frame%12 < 7 {
 		s.put(x, y, "█", style{fg: color})
 	}
-	x = s.put(s.w-margin-len(quit), y, "Q", style{fg: green, bold: true}) + 1
-	s.put(x, y, "QUIT", style{fg: mid})
+}
+
+func (s screen) failure() string { return "LOAD FAILED: " + strings.ToUpper(s.err.Error()) }
+
+// waiting returns the tickets to review, the longest waiting first.
+func (s screen) waiting() []Ticket {
+	review := slices.Clone(s.data.Review)
+	slices.SortStableFunc(review, func(a, b Ticket) int { return cmp.Compare(b.InStep, a.InStep) })
+	return review
 }
 
 func age(d time.Duration) string {

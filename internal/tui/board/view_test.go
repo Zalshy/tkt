@@ -54,9 +54,21 @@ func TestView(t *testing.T) {
 		{"full at 120", 120, 40, loadedMsg{data: busy()}, []string{"+11 MORE", "+4 MORE", "NO AGENT", "…", "#40 AWAITS REVIEW"}},
 		{"full at 180", 180, 50, loadedMsg{data: busy()}, []string{"█ #10 ", "+7 MORE", "+2 MORE"}},
 		{"full at 240", 240, 60, loadedMsg{data: busy()}, []string{"TKT // BOARD", "Q QUIT"}},
-		{"empty project", 180, 50, loadedMsg{}, []string{"0 WAITING", "0%", "NOTHING NEEDS ATTENTION"}},
+		{"empty project", 180, 50, loadedMsg{}, []string{"0 WAITING", "NOTHING NEEDS ATTENTION"}},
 		{"load failed", 180, 50, loadedMsg{err: errors.New("database is locked")}, []string{"LOAD FAILED: DATABASE IS LOCKED"}},
-		{"too small", 119, 40, loadedMsg{}, []string{"WINDOW TOO SMALL"}},
+		{"columns", 100, 18, loadedMsg{data: busy()}, []string{" x6 ", "#40 AWAITS REVIEW", "12 IN QUEUE", "+9 MORE"}},
+		{"columns, empty", 100, 18, loadedMsg{}, []string{"NO ARCHITECT", "0 IN QUEUE"}},
+		{"corner", 60, 18, loadedMsg{data: busy()}, []string{" x6 ", "TODO 12", "#40 ", "#12 "}},
+		{"corner, empty", 60, 18, loadedMsg{}, []string{"NO ARCHITECT", "VERIFIED 0"}},
+		{"small corner", 40, 9, loadedMsg{data: busy()}, []string{" x6 ", "OK 12", "#40 ", "+9 MORE"}},
+		{"small corner, empty", 40, 9, loadedMsg{}, []string{"NO ARCHITECT", "OK 0"}},
+		{"tiny", 30, 5, loadedMsg{data: busy()}, []string{" x6", "#40 ", "+12 MORE"}},
+		{"tiny, empty", 30, 5, loadedMsg{}, []string{"NO ARCHITECT"}},
+		{"tiny, load failed", 30, 5, loadedMsg{err: errors.New("database is locked")}, []string{"LOAD FAILED"}},
+		{"smallest drawn", 20, 3, loadedMsg{data: busy()}, []string{"+14 MORE"}},
+		{"smallest drawn, empty", 20, 3, loadedMsg{}, []string{"NO ARCHITECT"}},
+		{"one cell", 1, 1, loadedMsg{data: busy()}, nil},
+		{"one cell, empty", 1, 1, loadedMsg{}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -76,6 +88,13 @@ func TestView(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestViewSingleArchitect(t *testing.T) {
+	d := Data{Architects: []Architect{{Name: "architect-web"}}}
+	if view := render(60, 18, loadedMsg{data: d}); !strings.Contains(view, "ARCHITECT-WEB ") || strings.Contains(view, "x1") {
+		t.Errorf("one architect is shown without a count:\n%s", view)
 	}
 }
 
