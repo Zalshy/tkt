@@ -195,46 +195,6 @@ func Create(role models.Role, name string, db *sql.DB, root string) (*models.Ses
 	return &s, nil
 }
 
-// CreateSystem inserts a DB-only session row for a built-in system role (e.g. monitor)
-// WITHOUT writing to the .tkt/session file. Used by tkt monitor to own its
-// own session without displacing any user session.
-func CreateSystem(role models.Role, db *sql.DB) (*models.Session, error) {
-	if _, err := dbpkg.CleanupStaleSessions(db, false); err != nil {
-		return nil, fmt.Errorf("CreateSystem: cleanup stale sessions: %w", err)
-	}
-
-	// Validate the role is registered before inserting.
-	exists, err := rolepkg.Exists(string(role), db)
-	if err != nil {
-		return nil, fmt.Errorf("CreateSystem: check role: %w", err)
-	}
-	if !exists {
-		return nil, fmt.Errorf("CreateSystem: role %q is not registered", role)
-	}
-
-	base, err := rolepkg.ResolveBase(string(role), db)
-	if err != nil {
-		return nil, fmt.Errorf("CreateSystem: resolve base role: %w", err)
-	}
-
-	s := models.Session{
-		ID:            GenerateULID(),
-		Role:          role,
-		EffectiveRole: base,
-	}
-	baseName := GenerateName("")
-	candidates, err := candidateNames(baseName)
-	if err != nil {
-		return nil, fmt.Errorf("CreateSystem: %w", err)
-	}
-	if err := insertWithNameFallback(&s, candidates, db, "CreateSystem"); err != nil {
-		return nil, err
-	}
-
-	// Deliberately does NOT write a session file — system session is DB-only.
-	return &s, nil
-}
-
 func candidateNames(base string) ([]string, error) {
 	firstHex, err := randomHex4()
 	if err != nil {
@@ -269,16 +229,6 @@ func insertWithNameFallback(s *models.Session, candidates []string, db *sql.DB, 
 	return fmt.Errorf("%s: no candidate session names generated", op)
 }
 
-// ExpireByID sets expired_at = datetime('now') for the session with the given ID.
-// Returns nil if no row matched (idempotent).
-func ExpireByID(id string, db *sql.DB) error {
-	_, err := db.Exec(`UPDATE sessions SET expired_at = datetime('now') WHERE id = ?`, id)
-	if err != nil {
-		return fmt.Errorf("ExpireByID: %w", err)
-	}
-	return nil
-}
-
 // isPKConstraintError reports whether err is a SQLite PRIMARY KEY / UNIQUE constraint violation.
 // SQLite returns extended error codes (e.g. SQLITE_CONSTRAINT_PRIMARYKEY = 1555,
 // SQLITE_CONSTRAINT_UNIQUE = 2067) — mask the upper bits to compare against the
@@ -287,8 +237,7 @@ func isPKConstraintError(err error) bool {
 	if err == nil {
 		return false
 	}
-	var sqliteErr *sqlite3.Error
-	if errors.As(err, &sqliteErr) {
+	if sqliteErr, ok := errors.AsType[*sqlite3.Error](err); ok {
 		return sqliteErr.Code()&0xFF == sqlite3lib.SQLITE_CONSTRAINT
 	}
 	return false

@@ -1634,7 +1634,7 @@ func TestE2E(t *testing.T) {
 
 		autoDir := t.TempDir()
 		initProject(t, autoDir)
-		for i := 0; i < 12; i++ {
+		for i := range 12 {
 			if _, _, code := run(t, autoDir, "session", "--role", "architect"); code != 0 {
 				t.Fatalf("auto session %d failed", i)
 			}
@@ -1756,10 +1756,6 @@ func TestE2E(t *testing.T) {
 			t.Fatalf("search --status DONE missing ticket: %q", statusOut)
 		}
 	})
-
-	// -------------------------------------------------------------------------
-	// Group 12: Monitor (skipped — interactive TUI)
-	// -------------------------------------------------------------------------
 
 	t.Run("stats_basic_and_filters", func(t *testing.T) {
 		dir := t.TempDir()
@@ -1902,10 +1898,6 @@ func TestE2E(t *testing.T) {
 		if !strings.Contains(stdout, "Archive me") {
 			t.Fatalf("archived ticket missing from list --archived: %q", stdout)
 		}
-	})
-
-	t.Run("monitor_skipped", func(t *testing.T) {
-		t.Skip("tkt monitor launches an interactive TUI — not testable headlessly")
 	})
 
 	// -------------------------------------------------------------------------

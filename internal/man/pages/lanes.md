@@ -8,6 +8,8 @@ tkt lanes
 ```
 
 Lanes refreshes like the board (`monitor_interval` in the project config). Quit with `q` or Ctrl-C.
+
+See also `tkt board` and `tkt timeline`.
 Wider windows give the tickets more room, taller ones show more verified tickets. The table below
 describes a window of at least 90 x 24; see Small windows for the others.
 
