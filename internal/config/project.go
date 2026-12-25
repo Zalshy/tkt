@@ -13,13 +13,8 @@ type ProjectConfig struct {
 	Name      string `json:"name"`
 	CreatedAt string `json:"created_at"` // RFC3339 string; formatted by the caller
 
-	// MonitorInterval is the TUI poll interval in seconds.
-	// A value of 0 means "use the default" (3 seconds). Set by tkt init.
+	// MonitorInterval is the seconds between refreshes of the live views; 0 means 3.
 	MonitorInterval int `json:"monitor_interval"`
-
-	// ArchiveKeep is the number of most-recent VERIFIED tickets to keep when
-	// bulk-archiving from the TUI. A value of 0 means "use the default" (10).
-	ArchiveKeep int `json:"archive_keep,omitempty"`
 }
 
 // projectConfigPath returns the path to the project config file.

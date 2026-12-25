@@ -17,6 +17,12 @@ import (
 // (or has been soft-deleted).
 var ErrNotFound = errors.New("ticket not found")
 
+// notFound is ErrNotFound with a message that says it once.
+type notFound string
+
+func (e notFound) Error() string        { return string(e) }
+func (e notFound) Is(target error) bool { return target == ErrNotFound }
+
 // ListOptions controls how List queries the database.
 type ListOptions struct {
 	Status          *models.Status // nil = all non-VERIFIED (unless IncludeVerified)
@@ -40,13 +46,13 @@ type ListResult struct {
 // Create inserts a new ticket and returns the fully-populated Ticket.
 func Create(title, description, tier string, actor *models.Session, db *sql.DB, mainType string, attentionLevel int) (*models.Ticket, error) {
 	if tier != "critical" && tier != "standard" && tier != "low" {
-		return nil, fmt.Errorf("ticket.Create: invalid tier %q: must be critical, standard, or low", tier)
+		return nil, fmt.Errorf("invalid tier %q: must be critical, standard, or low", tier)
 	}
 	if len(mainType) > 30 {
-		return nil, fmt.Errorf("main_type exceeds 30 character limit")
+		return nil, fmt.Errorf("type must be at most 30 characters")
 	}
 	if attentionLevel < 0 || attentionLevel > 99 {
-		return nil, fmt.Errorf("ticket.Create: attention_level must be in [0, 99]")
+		return nil, fmt.Errorf("attention level must be from 0 to 99")
 	}
 	result, err := db.Exec(
 		`INSERT INTO tickets (title, description, status, tier, created_by, main_type, attention_level)
@@ -71,7 +77,7 @@ func GetByID(id string, db *sql.DB) (*models.Ticket, error) {
 	stripped := strings.TrimPrefix(id, "#")
 	n, err := strconv.Atoi(stripped)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %q is not a valid ticket id", ErrNotFound, id)
+		return nil, notFound(fmt.Sprintf("%q is not a valid ticket id", id))
 	}
 
 	var t models.Ticket
@@ -87,7 +93,7 @@ func GetByID(id string, db *sql.DB) (*models.Ticket, error) {
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("%w: ticket #%d not found", ErrNotFound, n)
+			return nil, notFound(fmt.Sprintf("ticket #%d not found", n))
 		}
 		return nil, fmt.Errorf("ticket.GetByID: %w", err)
 	}
@@ -482,7 +488,7 @@ func RemoveDependency(ticketID, depID int64, db *sql.DB) error {
 	}
 	n, _ := result.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("%w: dependency #%d → #%d not found", ErrNotFound, ticketID, depID)
+		return notFound(fmt.Sprintf("dependency #%d → #%d not found", ticketID, depID))
 	}
 	return nil
 }
@@ -491,7 +497,7 @@ func RemoveDependency(ticketID, depID int64, db *sql.DB) error {
 // ticket does not exist or has been soft-deleted.
 func SetTier(id string, newTier string, db *sql.DB) (*models.Ticket, error) {
 	if newTier != "critical" && newTier != "standard" && newTier != "low" {
-		return nil, fmt.Errorf("ticket.SetTier: invalid tier %q: must be critical, standard, or low", newTier)
+		return nil, fmt.Errorf("invalid tier %q: must be critical, standard, or low", newTier)
 	}
 
 	t, err := GetByID(id, db)
@@ -514,19 +520,19 @@ func SetTier(id string, newTier string, db *sql.DB) (*models.Ticket, error) {
 // Returns ErrNotFound if the ticket does not exist or has been soft-deleted.
 func Update(id string, mainType *string, attentionLevel *int, db *sql.DB) (*models.Ticket, error) {
 	if mainType == nil && attentionLevel == nil {
-		return nil, fmt.Errorf("ticket.Update: nothing to update")
+		return nil, fmt.Errorf("nothing to update")
 	}
 	if mainType != nil && len(*mainType) > 30 {
-		return nil, fmt.Errorf("main_type exceeds 30 character limit")
+		return nil, fmt.Errorf("type must be at most 30 characters")
 	}
 	if attentionLevel != nil && (*attentionLevel < 0 || *attentionLevel > 99) {
-		return nil, fmt.Errorf("ticket.Update: attention_level must be in [0, 99]")
+		return nil, fmt.Errorf("attention level must be from 0 to 99")
 	}
 
 	stripped := strings.TrimPrefix(id, "#")
 	n, err := strconv.Atoi(stripped)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %q is not a valid ticket id", ErrNotFound, id)
+		return nil, notFound(fmt.Sprintf("%q is not a valid ticket id", id))
 	}
 
 	var setClauses []string
@@ -552,7 +558,7 @@ func Update(id string, mainType *string, attentionLevel *int, db *sql.DB) (*mode
 		return nil, fmt.Errorf("ticket.Update: rows affected: %w", err)
 	}
 	if affected == 0 {
-		return nil, fmt.Errorf("%w: ticket #%d not found", ErrNotFound, n)
+		return nil, notFound(fmt.Sprintf("ticket #%d not found", n))
 	}
 
 	return GetByID(stripped, db)

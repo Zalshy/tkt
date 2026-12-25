@@ -55,13 +55,13 @@ func runSession(cmd *cobra.Command, args []string) error {
 func runSessionCreate(cmd *cobra.Command) error {
 	// Block system-only roles from user-created sessions.
 	if sessionRole == string(models.RoleMonitor) {
-		return fmt.Errorf("monitor is a system-only role and cannot be used with tkt session")
+		return fmt.Errorf("the role \"monitor\" is reserved and cannot be used. Run: tkt session --role <architect|implementer>")
 	}
 
 	// Validate --name before opening the DB.
 	if sessionName != "" {
 		if err := session.ValidateName(sessionName); err != nil {
-			return fmt.Errorf("session: invalid name: %w", err)
+			return err
 		}
 	}
 
@@ -84,7 +84,7 @@ func runSessionCreate(cmd *cobra.Command) error {
 		if sessionRole == "orchestrator" {
 			return fmt.Errorf(`"orchestrator" was a beta role that didn't make it in the end. Use: tkt session --role architect`)
 		}
-		return fmt.Errorf("invalid role %q — not a registered role", sessionRole)
+		return fmt.Errorf("role %q does not exist. See: tkt role list", sessionRole)
 	}
 
 	s, err := session.Create(models.Role(sessionRole), sessionName, database, root)

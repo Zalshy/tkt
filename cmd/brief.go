@@ -41,7 +41,7 @@ func runBrief(cmd *cobra.Command, args []string) error {
 	t, err := ticket.GetByID(args[0], database)
 	if err != nil {
 		if errors.Is(err, ticket.ErrNotFound) {
-			return fmt.Errorf("ticket %s not found", args[0])
+			return err
 		}
 		return fmt.Errorf("brief: get ticket: %w", err)
 	}

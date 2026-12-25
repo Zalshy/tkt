@@ -220,8 +220,8 @@ func runBatch(cmd *cobra.Command, args []string) error {
 
 	separator := strings.Repeat("─", 45)
 	fmt.Fprintf(out, "\n%s\n", separator)
-	fmt.Fprintf(out, "%d phases remaining · %d tickets · %d in progress\n",
-		len(phases), totalTickets, inProgressCount)
+	fmt.Fprintf(out, "%d %s remaining · %d %s · %d in progress\n",
+		len(phases), output.Plural(len(phases), "phase", "phases"), totalTickets, output.Plural(totalTickets, "ticket", "tickets"), inProgressCount)
 
 	return nil
 }

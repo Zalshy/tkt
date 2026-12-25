@@ -79,7 +79,7 @@ func runSearch(cmd *cobra.Command, args []string) error {
 
 	fmt.Fprint(out, output.RenderList(result.Tickets, result.HasMore, 0))
 	fmt.Fprintln(out)
-	fmt.Fprintf(out, "\n%d tickets matched %q.\n", len(result.Tickets), query)
+	fmt.Fprintf(out, "\n%d %s matched %q.\n", len(result.Tickets), output.Plural(len(result.Tickets), "ticket", "tickets"), query)
 
 	return nil
 }

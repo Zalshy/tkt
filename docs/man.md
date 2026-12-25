@@ -11,7 +11,7 @@ tkt man <page>
 
 ## Flags
 
-No flags beyond the global `--dir`.
+No flags beyond the global `--dir` and `--session`.
 
 ## Notes / Behaviour
 

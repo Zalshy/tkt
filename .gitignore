@@ -13,10 +13,8 @@ agents/
 *.png
 !assets/*.png
 !assets/*.gif
-assets/monitor-side.gif
 demo.tape
 demo.png/
-monitor.tape
 .local_md/
 .screenshots/
 AGENTS.md

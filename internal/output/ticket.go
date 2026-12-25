@@ -49,7 +49,7 @@ func RenderDependencies(deps []models.Ticket) string {
 	if blocked == 0 {
 		b.WriteString("All dependencies resolved.\n")
 	} else {
-		b.WriteString(fmt.Sprintf("Blocked by %d unresolved dependencies.\n", blocked))
+		b.WriteString(fmt.Sprintf("Blocked by %d unresolved %s.\n", blocked, Plural(blocked, "dependency", "dependencies")))
 	}
 	b.WriteString(separator + "\n")
 
@@ -177,9 +177,9 @@ func RenderTicket(t models.Ticket, entries []models.LogEntry, usageEntries []mod
 			sessCol := u.SessionName + strings.Repeat(" ", maxSessW-len(u.SessionName))
 			agentCol := u.Agent + strings.Repeat(" ", maxAgentW-len(u.Agent))
 
-			row := fmt.Sprintf("  %s    %s    %s tokens", sessCol, agentCol, FormatIntComma(u.Tokens))
+			row := fmt.Sprintf("  %s    %s    %s %s", sessCol, agentCol, FormatIntComma(u.Tokens), Plural(int(u.Tokens), "token", "tokens"))
 			if u.Tools > 0 {
-				row += fmt.Sprintf("  %s tools", FormatIntComma(u.Tools))
+				row += fmt.Sprintf("  %s %s", FormatIntComma(u.Tools), Plural(int(u.Tools), "tool", "tools"))
 			}
 			if u.DurationMs > 0 {
 				secs := u.DurationMs / 1000
@@ -204,8 +204,8 @@ func RenderTicket(t models.Ticket, entries []models.LogEntry, usageEntries []mod
 			b.WriteString(row + "\n")
 		}
 
-		b.WriteString(fmt.Sprintf("Total: %s tokens across %d %s\n",
-			FormatIntComma(totalTokens), len(usageEntries),
+		b.WriteString(fmt.Sprintf("Total: %s %s across %d %s\n",
+			FormatIntComma(totalTokens), Plural(int(totalTokens), "token", "tokens"), len(usageEntries),
 			pluralEntries(len(usageEntries))))
 	}
 
@@ -233,8 +233,8 @@ func RenderTicket(t models.Ticket, entries []models.LogEntry, usageEntries []mod
 	}
 
 	// len(entries) intentionally excludes usage entries post-V7 migration
-	b.WriteString(fmt.Sprintf("%d sessions · %d entries · last activity %s\n",
-		len(seen), len(entries), formatRelativeTime(lastTime)))
+	b.WriteString(fmt.Sprintf("%d %s · %d %s · last activity %s\n",
+		len(seen), Plural(len(seen), "session", "sessions"), len(entries), pluralEntries(len(entries)), formatRelativeTime(lastTime)))
 
 	return b.String()
 }

@@ -27,8 +27,10 @@ Per-command documentation with all flags, defaults, and behaviour notes.
 | [role.md](role.md) | `tkt role` | Manage custom roles |
 | [doc.md](doc.md) | `tkt doc` | Manage long-form project documents |
 | [batch.md](batch.md) | `tkt batch` | Show the next executable phases |
-| [cleanup.md](cleanup.md) | `tkt cleanup` | Remove stale or orphaned data |
-| [archive.md](archive.md) | `tkt archive` | Archive a VERIFIED ticket |
-| [monitor.md](monitor.md) | `tkt monitor` | Live terminal UI for watching ticket activity |
+| [cleanup.md](cleanup.md) | `tkt cleanup` | End sessions inactive for more than 4 hours |
+| [archive.md](archive.md) | `tkt archive` | Archive VERIFIED tickets |
+| [board.md](board.md) | `tkt board` | Live read-only board of architects and tickets |
+| [lanes.md](lanes.md) | `tkt lanes` | Live read-only view of who works on which ticket |
+| [timeline.md](timeline.md) | `tkt timeline` | Live read-only view of when each ticket was planned, worked on and reviewed |
 
 `tkt doc` manages project-local documents. `tkt man` reads built-in manuals shipped with the binary, including compact LLM guidance via `tkt man minimal` / `tkt man llm`.

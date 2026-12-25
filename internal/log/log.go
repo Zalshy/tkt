@@ -32,7 +32,7 @@ func Append(ctx context.Context, ticketID int64, kind, body string, fromState, t
 	}
 
 	if body == "" {
-		return fmt.Errorf("log.Append: body must not be empty")
+		return fmt.Errorf("body must not be empty")
 	}
 
 	if kind == "transition" {

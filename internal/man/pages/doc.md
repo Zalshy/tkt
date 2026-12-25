@@ -41,11 +41,11 @@ tkt doc archive <id|name>
 
 ### doc read
 
-No flags beyond the global `--dir`.
+No flags beyond the global `--dir` and `--session`.
 
 ### doc archive
 
-No flags beyond the global `--dir`.
+No flags beyond the global `--dir` and `--session`.
 
 ## Notes / Behaviour
 

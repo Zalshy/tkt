@@ -83,8 +83,8 @@ func TestPlan_StatusGuard(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for non-PLANNING ticket, got nil")
 	}
-	if !strings.Contains(err.Error(), "plan is frozen") {
-		t.Errorf("expected 'plan is frozen' in error, got: %v", err)
+	if !strings.Contains(err.Error(), "a plan is written in PLANNING") {
+		t.Errorf("expected 'a plan is written in PLANNING' in error, got: %v", err)
 	}
 }
 

@@ -51,23 +51,23 @@ func Exists(name string, db *sql.DB) (bool, error) {
 //  6. INSERT
 func Create(name, baseRole string, db *sql.DB) error {
 	if len(name) < 2 || len(name) > 64 {
-		return fmt.Errorf("role.Create: name must be 2–64 characters")
+		return fmt.Errorf("name must be 2–64 characters")
 	}
 	if !validNameRe.MatchString(name) {
-		return fmt.Errorf("role.Create: name must match [a-z][a-z0-9_]*")
+		return fmt.Errorf("name must match [a-z][a-z0-9_]*")
 	}
 	if baseRole != "architect" && baseRole != "implementer" {
-		return fmt.Errorf("role.Create: baseRole must be \"architect\" or \"implementer\"")
+		return fmt.Errorf("--like must be \"architect\" or \"implementer\"")
 	}
 	if name == "architect" || name == "implementer" || name == "monitor" {
-		return fmt.Errorf("role.Create: %w", ErrBuiltIn)
+		return ErrBuiltIn
 	}
 	exists, err := Exists(name, db)
 	if err != nil {
 		return fmt.Errorf("role.Create: %w", err)
 	}
 	if exists {
-		return fmt.Errorf("role.Create: %w", ErrAlreadyExists)
+		return ErrAlreadyExists
 	}
 	if _, err := db.Exec(`INSERT INTO roles (name, base_role) VALUES (?, ?)`, name, baseRole); err != nil {
 		return fmt.Errorf("role.Create: insert: %w", err)
@@ -108,13 +108,13 @@ func Delete(name string, db *sql.DB) error {
 	var isBuiltin int
 	err := db.QueryRow(`SELECT is_builtin FROM roles WHERE name = ?`, name).Scan(&isBuiltin)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("role.Delete: %w", ErrNotFound)
+		return ErrNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("role.Delete: lookup: %w", err)
 	}
 	if isBuiltin == 1 {
-		return fmt.Errorf("role.Delete: %w", ErrBuiltIn)
+		return ErrBuiltIn
 	}
 
 	var activeCount int
@@ -122,7 +122,7 @@ func Delete(name string, db *sql.DB) error {
 		return fmt.Errorf("role.Delete: active session check: %w", err)
 	}
 	if activeCount > 0 {
-		return fmt.Errorf("role.Delete: %w", ErrInUse)
+		return ErrInUse
 	}
 	if _, err := db.Exec(`DELETE FROM roles WHERE name = ?`, name); err != nil {
 		return fmt.Errorf("role.Delete: exec: %w", err)
@@ -136,7 +136,7 @@ func ResolveBase(name string, db *sql.DB) (models.Role, error) {
 	var baseRole string
 	err := db.QueryRow(`SELECT base_role FROM roles WHERE name = ?`, name).Scan(&baseRole)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("role.ResolveBase: %w", ErrNotFound)
+		return "", ErrNotFound
 	}
 	if err != nil {
 		return "", fmt.Errorf("role.ResolveBase: %w", err)

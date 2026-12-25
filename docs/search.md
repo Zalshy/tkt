@@ -1,6 +1,6 @@
 # tkt search
 
-Full-text search across ticket titles and descriptions.
+Full-text search across ticket titles, descriptions, plans and comments.
 
 ## Usage
 
@@ -19,7 +19,7 @@ tkt search <query> [flags]
 ## Notes / Behaviour
 
 - `<query>` is a required positional argument; quote multi-word queries.
-- By default searches both title and description; `--title` narrows to title only.
+- By default searches titles, descriptions, plans and comments; `--title` narrows to title only.
 - By default excludes CANCELED and ARCHIVED tickets; `--all` includes them.
 - `--status` and `--all` can be combined.
 

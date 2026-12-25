@@ -1625,7 +1625,7 @@ func TestE2E(t *testing.T) {
 			t.Fatalf("session file/row mismatch: file=%q rowID=%q rowName=%q", sessionID, id, name)
 		}
 
-		if _, stderr, code := run(t, dir, "session", "--role", "architect", "--name", "Bad_Name"); code == 0 || !strings.Contains(stderr, "invalid name") {
+		if _, stderr, code := run(t, dir, "session", "--role", "architect", "--name", "Bad_Name"); code == 0 || !strings.Contains(stderr, "is invalid") {
 			t.Fatalf("expected invalid explicit name error, got code=%d stderr=%q", code, stderr)
 		}
 		if _, stderr, code := run(t, dir, "session", "--name", "lonely"); code == 0 || !strings.Contains(stderr, "--name requires --role") {
@@ -1634,7 +1634,7 @@ func TestE2E(t *testing.T) {
 
 		autoDir := t.TempDir()
 		initProject(t, autoDir)
-		for i := 0; i < 12; i++ {
+		for i := range 12 {
 			if _, _, code := run(t, autoDir, "session", "--role", "architect"); code != 0 {
 				t.Fatalf("auto session %d failed", i)
 			}
@@ -1756,10 +1756,6 @@ func TestE2E(t *testing.T) {
 			t.Fatalf("search --status DONE missing ticket: %q", statusOut)
 		}
 	})
-
-	// -------------------------------------------------------------------------
-	// Group 12: Monitor (skipped — interactive TUI)
-	// -------------------------------------------------------------------------
 
 	t.Run("stats_basic_and_filters", func(t *testing.T) {
 		dir := t.TempDir()
@@ -1902,10 +1898,6 @@ func TestE2E(t *testing.T) {
 		if !strings.Contains(stdout, "Archive me") {
 			t.Fatalf("archived ticket missing from list --archived: %q", stdout)
 		}
-	})
-
-	t.Run("monitor_skipped", func(t *testing.T) {
-		t.Skip("tkt monitor launches an interactive TUI — not testable headlessly")
 	})
 
 	// -------------------------------------------------------------------------
@@ -2088,7 +2080,7 @@ func TestOrchestratorRemoved(t *testing.T) {
 		want string
 	}{
 		{[]string{"session", "--role", "orchestrator"}, "was a beta role that didn't make it in the end"},
-		{[]string{"session", "--role", "nosuchrole"}, "invalid role"},
+		{[]string{"session", "--role", "nosuchrole"}, "does not exist"},
 		{[]string{"advance", "1", "--as", "someone", "--note", "x"}, "unknown flag: --as"},
 	} {
 		stdout, stderr, code := run(t, dir, tt.args...)
@@ -2388,7 +2380,7 @@ func TestWholeFlow(t *testing.T) {
 		{arch, []string{"new", "Standard work"}, 0, "#1"},
 		{arch, []string{"new", "Risky work", "--tier", "critical"}, 0, "#2"},
 		{arch, []string{"new", "Odd work", "--tier", "urgent"}, 1, "invalid tier"},
-		{arch, []string{"brief", "9"}, 1, "ticket 9 not found"},
+		{arch, []string{"brief", "9"}, 1, "ticket #9 not found"},
 
 		{arch, []string{"edit", "1", "--description", "Files: cmd"}, 0, "#1 edited: description"},
 		{impl, []string{"edit", "1", "--title", "Mine"}, 1, "needs an architect session"},

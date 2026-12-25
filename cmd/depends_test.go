@@ -139,7 +139,7 @@ func TestDepends_OnNonExistentDep(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected not-found error, got nil")
 	}
-	if !strings.Contains(err.Error(), "ticket not found") {
+	if !strings.Contains(err.Error(), "ticket #999 not found") {
 		t.Errorf("expected 'ticket not found' in error, got: %v", err)
 	}
 }
