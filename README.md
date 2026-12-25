@@ -6,7 +6,25 @@ A project-local CLI ticket system. Write a precise ticket, let an agent do it, a
 
 tkt is **LLM-CLI agnostic** — any agent that can run shell commands can drive it.
 
-To watch a project live, `tkt board` shows the tickets and architects, `tkt lanes` who is working on what, and `tkt timeline` when each step happened. All three are read-only and refresh by themselves.
+To watch a project live, `tkt board` shows the tickets and architects:
+
+<p align="center">
+  <img src="assets/tkt_board.gif" alt="tkt board showing the tickets and architects of a project" width="100%"/>
+</p>
+
+`tkt lanes` shows who is working on what:
+
+<p align="center">
+  <img src="assets/tkt_lanes.gif" alt="tkt lanes showing who is working on what" width="100%"/>
+</p>
+
+`tkt timeline` shows when each step happened:
+
+<p align="center">
+  <img src="assets/tkt_timeline.gif" alt="tkt timeline showing when each step happened" width="100%"/>
+</p>
+
+All three are read-only and refresh by themselves.
 
 ## Install
 
@@ -150,11 +168,14 @@ tkt stats --type feature --verified
 tkt stats --json
 ```
 
-## Upgrading to 0.7.0
+## Upgrading to 0.8.0
 
-- The database is upgraded on first use. A copy is kept as `.tkt/db.sqlite.v<old version>.bak`.
-- All users of one project must update together.
-- The MCP server is gone. If you need it, stay on v0.6.0.
+- `tkt monitor` and `tkt monitor side` are gone. Use `tkt board`, `tkt lanes` or `tkt timeline`.
+- The database does not change from 0.7.0.
+- Coming from 0.6.0 or older:
+  - The database is upgraded on first use. A copy is kept as `.tkt/db.sqlite.v<old version>.bak`.
+  - All users of one project must update together.
+  - The MCP server is gone.
 
 ## Development setup
 
