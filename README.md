@@ -6,15 +6,7 @@ A project-local CLI ticket system. Write a precise ticket, let an agent do it, a
 
 tkt is **LLM-CLI agnostic** — any agent that can run shell commands can drive it.
 
-<p align="center">
-  <img src="assets/tkt_monitor_readme.gif" alt="tkt monitor" width="100%"/>
-</p>
-
-`tkt monitor side` is available since v0.4.0; use it when you want stats and a better at-a-glance view of project progress.
-
-<p align="center">
-  <img src="assets/tkt_monitor_side.gif" alt="tkt monitor side panel" width="100%"/>
-</p>
+To watch a project live, `tkt board` shows the tickets and architects, `tkt lanes` who is working on what, and `tkt timeline` when each step happened. All three are read-only and refresh by themselves.
 
 ## Install
 
@@ -120,7 +112,9 @@ tkt log <id> --tokens/--input/--output N [--model name] [--turns N]  Record usag
 tkt stats [--window 7d] [--json]    Show activity-based project statistics
 tkt archive <id>                    Archive a VERIFIED ticket (terminal state)
 tkt cleanup                         Expire stale sessions and run maintenance
-tkt monitor                         Read-only TUI dashboard (auto-refreshes every 3s)
+tkt board                           Live board of architects and tickets
+tkt lanes                           Live view of who works on which ticket
+tkt timeline                        Live view of when each ticket was worked on
 ```
 
 ## Built-in manuals

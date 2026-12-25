@@ -10,6 +10,8 @@ tkt timeline
 The timeline refreshes like the board (`monitor_interval` in the project config). Quit with `q` or
 Ctrl-C.
 
+See also `tkt board` and `tkt lanes`.
+
 | Part | Shows |
 |---|---|
 | Bar | A part for each step: `PLAN`, `WORK` and `REVIEW`, again for every round of a ticket sent back |

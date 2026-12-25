@@ -29,7 +29,6 @@ Per-command documentation with all flags, defaults, and behaviour notes.
 | [batch.md](batch.md) | `tkt batch` | Show the next executable phases |
 | [cleanup.md](cleanup.md) | `tkt cleanup` | Remove stale or orphaned data |
 | [archive.md](archive.md) | `tkt archive` | Archive a VERIFIED ticket |
-| [monitor.md](monitor.md) | `tkt monitor` | Live terminal UI for watching ticket activity |
 | [board.md](board.md) | `tkt board` | Live read-only board of architects and tickets |
 | [lanes.md](lanes.md) | `tkt lanes` | Live read-only view of who works on which ticket |
 | [timeline.md](timeline.md) | `tkt timeline` | Live read-only view of when each ticket was planned, worked on and reviewed |
