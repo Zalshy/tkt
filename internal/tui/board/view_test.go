@@ -120,27 +120,35 @@ func TestViewSingleArchitect(t *testing.T) {
 }
 
 func TestColorsStay(t *testing.T) {
-	const ticket = `INSERT INTO tickets (id, title, status, created_by) VALUES (1, 'Add a cart', 'TODO', 'gone')`
+	history := []string{
+		`INSERT INTO tickets (id, title, status, created_by, created_at) VALUES (1, 'Add a cart', 'TODO', 'gone', '2030-05-10 07:00:00')`,
+		`INSERT INTO ticket_log (ticket_id, session_name, kind, body, from_state, to_state, created_at) VALUES
+			(1, 'arch-old', 'message', 'hi', NULL, NULL, '2030-05-10 07:30:00'),
+			(1, 'impl-2', 'transition', 'started by boss', 'TODO', 'PLANNING', '2030-05-10 09:30:00'),
+			(1, 'impl-1', 'message', 'hi', NULL, NULL, '2030-05-10 09:40:00')`,
+	}
 	colors := func(queries ...string) map[string]string {
-		d := load(t, append([]string{ticket}, queries...)...)
+		d := load(t, append(history, queries...)...)
 		return assignColors(d)
 	}
 	before := colors()
-	for _, name := range []string{"arch-1", "arch-2", "arch-old", "impl-1", "impl-2", "gone"} {
+	for _, name := range []string{"arch-1", "arch-2", "arch-old", "impl-1", "impl-2", "gone", "boss"} {
 		if !slices.Contains(agentColors, before[name]) {
 			t.Errorf("%s has colour %q", name, before[name])
 		}
 	}
 
 	tests := []struct{ name, query string }{
-		{"a ticket moves", `UPDATE tickets SET status = 'DONE'`},
-		{"an agent joins", `INSERT INTO sessions (id, role, name, created_at) VALUES ('k', 'implementer', 'impl-3', '2030-05-10 11:00:00')`},
+		{"a ticket moves", `INSERT INTO ticket_log (ticket_id, session_name, kind, body, from_state, to_state, created_at)
+			VALUES (1, 'impl-1', 'transition', '', 'TODO', 'DONE', '2030-05-10 11:00:00')`},
+		{"an agent joins", `INSERT INTO ticket_log (ticket_id, session_name, kind, body, created_at)
+			VALUES (1, 'impl-3', 'message', 'hi', '2030-05-10 11:00:00')`},
+		{"ended sessions are deleted", `DELETE FROM sessions WHERE expired_at IS NOT NULL`},
 	}
 	for _, tt := range tests {
 		after := colors(tt.query)
 		for name, color := range before {
-			// A name without a session comes after every session.
-			if name != "gone" && after[name] != color {
+			if after[name] != color {
 				t.Errorf("%s: %s changes from %s to %s", tt.name, name, color, after[name])
 			}
 		}
@@ -162,7 +170,7 @@ func TestAssignColors(t *testing.T) {
 		for i := range tt.architects {
 			architects = append(architects, Architect{Name: fmt.Sprintf("arch-%d", i)})
 		}
-		colors := assignColors(Data{Architects: architects, Sessions: names})
+		colors := assignColors(Data{Architects: architects, Names: names})
 		seen := map[string]bool{}
 		for i, a := range architects {
 			if colors[a.Name] != agentColors[i] {
