@@ -1,8 +1,8 @@
 package board
 
 import (
+	"cmp"
 	"fmt"
-	"hash/fnv"
 	"slices"
 	"strconv"
 )
@@ -18,8 +18,8 @@ const (
 
 // agentColors has neither the green of the screen nor the amber of alerts.
 var agentColors = []string{
-	"#B79CFF", "#6FB4FF", "#5FE3E0", "#FF8FB8", "#C6E86B",
-	"#F0D67A", "#FFB38A", "#8FD0FF", "#D9A6FF", "#FF9C9C",
+	"#B79CFF", "#C6E86B", "#FF8FB8", "#5FE3E0", "#FFB38A",
+	"#6FB4FF", "#F0D67A", "#D9A6FF", "#8FD0FF", "#FF9C9C",
 }
 
 // mix blends share of color into the background colour.
@@ -35,33 +35,30 @@ func blend(color, into string, share float64) string {
 	return fmt.Sprintf("#%02X%02X%02X", channel(16), channel(8), channel(0))
 }
 
-func hashColor(name string) int {
-	h := fnv.New32a()
-	h.Write([]byte(name))
-	return int(h.Sum32() % uint32(len(agentColors)))
-}
-
-// assignColors gives each name the colour of its hash, or the next free one.
-// Earlier groups choose first, and each group is taken in sorted order so that a
-// refresh does not swap colours.
-func assignColors(groups ...[]string) map[string]string {
+// assignColors gives the active architects the first colours. Every other name
+// walks through the colours left in the order its session was created, so that
+// what is on screen never changes a colour.
+func assignColors(d Data) map[string]string {
+	architects, names := d.Architects, slices.Clone(d.Sessions)
+	// A name without a session row needs a colour too: after the sessions, by ticket.
+	tickets := slices.Concat(d.Queue, d.Work, d.Review, d.Verified)
+	slices.SortFunc(tickets, func(a, b Ticket) int { return cmp.Compare(a.ID, b.ID) })
+	for _, t := range tickets {
+		names = append(names, t.Architect, t.Implementer, t.VerifiedBy)
+	}
 	colors := map[string]string{}
-	taken := map[int]bool{}
-	for _, names := range groups {
-		slices.Sort(names)
-		for _, name := range names {
-			if name == "" || colors[name] != "" {
-				continue
-			}
-			if len(taken) == len(agentColors) {
-				clear(taken)
-			}
-			i := hashColor(name)
-			for taken[i] {
-				i = (i + 1) % len(agentColors)
-			}
-			taken[i] = true
-			colors[name] = agentColors[i]
+	for i, a := range architects {
+		colors[a.Name] = agentColors[i%len(agentColors)]
+	}
+	rest := agentColors[min(len(architects), len(agentColors)):]
+	if len(rest) < 5 {
+		rest = agentColors
+	}
+	n := 0
+	for _, name := range names {
+		if name != "" && colors[name] == "" {
+			colors[name] = rest[n%len(rest)]
+			n++
 		}
 	}
 	return colors

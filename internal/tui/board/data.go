@@ -22,6 +22,7 @@ type Data struct {
 	Verified    []Ticket    // newest first
 	Log         []Event     // the last three, newest first
 	TokensToday int64
+	Sessions    []string // the names of all sessions, ended ones too, oldest first
 }
 
 // Architect is an active session with base role architect.
@@ -168,6 +169,18 @@ func Load(db *sql.DB, now time.Time) (Data, error) {
 	})
 	if err != nil {
 		return Data{}, fmt.Errorf("board.Load: usage: %w", err)
+	}
+
+	err = query(db, `SELECT name FROM sessions ORDER BY created_at, rowid`, func(scan func(...any) error) error {
+		var name string
+		if err := scan(&name); err != nil {
+			return err
+		}
+		d.Sessions = append(d.Sessions, name)
+		return nil
+	})
+	if err != nil {
+		return Data{}, fmt.Errorf("board.Load: sessions: %w", err)
 	}
 
 	// Sorted before the split, so that Verified comes out newest first.

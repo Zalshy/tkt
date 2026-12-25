@@ -25,4 +25,4 @@ These last two show only the architect seen last, with the number of active ones
 | Log | The last three moves |
 | Bottom line | The ticket that has waited longest for review |
 
-A dashed border means planning. Each session keeps its own colour.
+A dashed border means planning. Each session keeps its own colour; only a change in the active architects changes colours.

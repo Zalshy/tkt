@@ -119,44 +119,63 @@ func TestViewSingleArchitect(t *testing.T) {
 	}
 }
 
-func TestAssignColors(t *testing.T) {
-	// Two names with the same hash colour.
-	seen := map[int]string{}
-	var first, second string
-	for i := 0; second == ""; i++ {
-		name := fmt.Sprintf("impl-%02d", i)
-		if other, ok := seen[hashColor(name)]; ok {
-			first, second = other, name
-		}
-		seen[hashColor(name)] = name
+func TestColorsStay(t *testing.T) {
+	const ticket = `INSERT INTO tickets (id, title, status, created_by) VALUES (1, 'Add a cart', 'TODO', 'gone')`
+	colors := func(queries ...string) map[string]string {
+		d := load(t, append([]string{ticket}, queries...)...)
+		return assignColors(d)
 	}
-	next := agentColors[(hashColor(first)+1)%len(agentColors)]
-	own := agentColors[hashColor(first)]
-	var many []string
-	for i := range 30 {
-		many = append(many, fmt.Sprintf("impl-%d", i))
+	before := colors()
+	for _, name := range []string{"arch-1", "arch-2", "arch-old", "impl-1", "impl-2", "gone"} {
+		if !slices.Contains(agentColors, before[name]) {
+			t.Errorf("%s has colour %q", name, before[name])
+		}
 	}
 
-	tests := []struct {
-		name  string
-		names []string
-		want  map[string]string
-	}{
-		{"alone", []string{second}, map[string]string{second: own}},
-		{"collision", []string{second, first, first}, map[string]string{first: own, second: next}},
-		{"more names than colours", many, nil},
+	tests := []struct{ name, query string }{
+		{"a ticket moves", `UPDATE tickets SET status = 'DONE'`},
+		{"an agent joins", `INSERT INTO sessions (id, role, name, created_at) VALUES ('k', 'implementer', 'impl-3', '2030-05-10 11:00:00')`},
 	}
 	for _, tt := range tests {
-		colors := assignColors(tt.names)
-		for name, want := range tt.want {
-			if colors[name] != want {
-				t.Errorf("%s: %s is %s, want %s", tt.name, name, colors[name], want)
+		after := colors(tt.query)
+		for name, color := range before {
+			// A name without a session comes after every session.
+			if name != "gone" && after[name] != color {
+				t.Errorf("%s: %s changes from %s to %s", tt.name, name, color, after[name])
 			}
 		}
-		for name, color := range colors {
-			if color == green || color == amber || !slices.Contains(agentColors, color) {
-				t.Errorf("%s: %s is %s", tt.name, name, color)
+	}
+}
+
+func TestAssignColors(t *testing.T) {
+	var names []string
+	for i := range 30 {
+		names = append(names, fmt.Sprintf("impl-%d", i))
+	}
+	tests := []struct {
+		architects, distinct int // the last distinct names differ from each other and the architects
+	}{
+		{0, 10}, {1, 9}, {3, 7}, {5, 5}, {6, 4},
+	}
+	for _, tt := range tests {
+		var architects []Architect
+		for i := range tt.architects {
+			architects = append(architects, Architect{Name: fmt.Sprintf("arch-%d", i)})
+		}
+		colors := assignColors(Data{Architects: architects, Sessions: names})
+		seen := map[string]bool{}
+		for i, a := range architects {
+			if colors[a.Name] != agentColors[i] {
+				t.Errorf("%d architects: %s is %s", tt.architects, a.Name, colors[a.Name])
 			}
+			// With fewer than five colours left, the others use all of them.
+			seen[colors[a.Name]] = tt.architects <= 5
+		}
+		for _, name := range names[len(names)-tt.distinct:] {
+			if seen[colors[name]] {
+				t.Errorf("%d architects: %s repeats %s", tt.architects, name, colors[name])
+			}
+			seen[colors[name]] = true
 		}
 	}
 }
