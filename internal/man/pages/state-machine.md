@@ -15,12 +15,15 @@ Natural transitions:
 - `PLANNING -> IN_PROGRESS`
 - `IN_PROGRESS -> DONE`
 - `DONE -> VERIFIED`
+- `DONE -> IN_PROGRESS` (send back)
 - `VERIFIED -> ARCHIVED`
+- `TODO`, `PLANNING`, `IN_PROGRESS -> CANCELED`, and `CANCELED -> TODO`
 
 Role/isolation rules:
-- `PLANNING -> IN_PROGRESS` requires architect-effective role and different session from last transition/creator.
-- `DONE -> VERIFIED` requires architect-effective role and different session from last transition.
-- Implementer sessions can normally move implementation work to `DONE`.
+- `PLANNING -> IN_PROGRESS` requires architect-effective role and a session other than the one that wrote the plan.
+- `DONE -> VERIFIED` requires architect-effective role and a session other than the one that moved the ticket to `DONE`.
+- `IN_PROGRESS -> DONE` requires implementer-effective role.
+- `DONE -> IN_PROGRESS` requires architect-effective role.
 - `--force` bypasses soft role/isolation/tier checks and records a violation.
 
 Tier rule:

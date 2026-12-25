@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 	"github.com/zalshy/tkt/internal/db"
 	tktlog "github.com/zalshy/tkt/internal/log"
+	"github.com/zalshy/tkt/internal/output"
 	"github.com/zalshy/tkt/internal/session"
 	"github.com/zalshy/tkt/internal/ticket"
 )
@@ -88,12 +88,12 @@ func runComment(cmd *cobra.Command, args []string) error {
 	for _, ticketID := range ids {
 		t, err := ticket.GetByID(ticketID, database)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
+			errs = append(errs, idError(ticketID, err))
 			continue
 		}
 
 		if err := tktlog.Append(context.Background(), t.ID, "message", body, nil, nil, sess, false, database); err != nil {
-			errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
+			errs = append(errs, idError(ticketID, err))
 			continue
 		}
 
@@ -101,9 +101,9 @@ func runComment(cmd *cobra.Command, args []string) error {
 	}
 
 	if len(errs) > 0 {
-		fmt.Fprintf(os.Stderr, "%d error(s):\n", len(errs))
+		fmt.Fprintf(cmd.ErrOrStderr(), "%d %s:\n", len(errs), output.Plural(len(errs), "error", "errors"))
 		for _, e := range errs {
-			fmt.Fprintf(os.Stderr, "  %s\n", e)
+			fmt.Fprintf(cmd.ErrOrStderr(), "  %s\n", e)
 		}
 		return fmt.Errorf("")
 	}

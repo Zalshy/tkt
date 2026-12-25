@@ -13,17 +13,23 @@ import (
 // (or has been soft-deleted).
 var ErrNotFound = errors.New("context entry not found")
 
+// notFound is ErrNotFound with a message that says it once.
+type notFound int
+
+func (e notFound) Error() string        { return fmt.Sprintf("context #%d not found", int(e)) }
+func (e notFound) Is(target error) bool { return target == ErrNotFound }
+
 // Add inserts a new project_context entry and returns the fully-populated Context.
 // Returns an error if title or body is empty.
 func Add(title, body, audience string, actor *models.Session, db *sql.DB) (*models.Context, error) {
 	if strings.TrimSpace(title) == "" {
-		return nil, fmt.Errorf("context.Add: title must not be empty")
+		return nil, fmt.Errorf("title must not be empty")
 	}
 	if strings.TrimSpace(body) == "" {
-		return nil, fmt.Errorf("context.Add: body must not be empty")
+		return nil, fmt.Errorf("body must not be empty")
 	}
 	if err := checkAudience(audience); err != nil {
-		return nil, fmt.Errorf("context.Add: %w", err)
+		return nil, fmt.Errorf("%w", err)
 	}
 
 	result, err := db.Exec(
@@ -31,12 +37,12 @@ func Add(title, body, audience string, actor *models.Session, db *sql.DB) (*mode
 		title, body, audience, actor.Name,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("context.Add: insert: %w", err)
+		return nil, fmt.Errorf("insert: %w", err)
 	}
 
 	id, err := result.LastInsertId()
 	if err != nil {
-		return nil, fmt.Errorf("context.Add: last insert id: %w", err)
+		return nil, fmt.Errorf("last insert id: %w", err)
 	}
 
 	return Read(int(id), db)
@@ -96,7 +102,7 @@ func Read(id int, db *sql.DB) (*models.Context, error) {
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("%w: context #%d not found", ErrNotFound, id)
+			return nil, notFound(id)
 		}
 		return nil, fmt.Errorf("context.Read: %w", err)
 	}
@@ -111,7 +117,7 @@ func Read(id int, db *sql.DB) (*models.Context, error) {
 
 func checkAudience(audience string) error {
 	if audience != models.AudienceAll && audience != models.AudienceArchitect {
-		return fmt.Errorf("audience must be %q or %q, not %q", models.AudienceAll, models.AudienceArchitect, audience)
+		return fmt.Errorf("--for must be %q or %q, not %q", models.AudienceAll, models.AudienceArchitect, audience)
 	}
 	return nil
 }
@@ -121,14 +127,14 @@ func checkAudience(audience string) error {
 func Update(id int, title, body, audience string, actor *models.Session, db *sql.DB) error {
 	_ = actor
 	if strings.TrimSpace(title) == "" {
-		return fmt.Errorf("context.Update: title must not be empty")
+		return fmt.Errorf("title must not be empty")
 	}
 	if strings.TrimSpace(body) == "" {
-		return fmt.Errorf("context.Update: body must not be empty")
+		return fmt.Errorf("body must not be empty")
 	}
 	if audience != "" {
 		if err := checkAudience(audience); err != nil {
-			return fmt.Errorf("context.Update: %w", err)
+			return fmt.Errorf("%w", err)
 		}
 	}
 
@@ -139,15 +145,15 @@ func Update(id int, title, body, audience string, actor *models.Session, db *sql
 		title, body, audience, id,
 	)
 	if err != nil {
-		return fmt.Errorf("context.Update: exec: %w", err)
+		return fmt.Errorf("exec: %w", err)
 	}
 
 	n, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("context.Update: rows affected: %w", err)
+		return fmt.Errorf("rows affected: %w", err)
 	}
 	if n == 0 {
-		return fmt.Errorf("%w: context #%d not found", ErrNotFound, id)
+		return notFound(id)
 	}
 
 	return nil
@@ -169,7 +175,7 @@ func Delete(id int, db *sql.DB) error {
 		return fmt.Errorf("context.Delete: rows affected: %w", err)
 	}
 	if n == 0 {
-		return fmt.Errorf("%w: context #%d not found", ErrNotFound, id)
+		return notFound(id)
 	}
 
 	return nil

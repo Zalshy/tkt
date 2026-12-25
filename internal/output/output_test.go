@@ -219,8 +219,8 @@ func TestRenderTicket_EmptyEntries(t *testing.T) {
 	if !strings.Contains(result, "0 entries") {
 		t.Errorf("expected 0 entries in footer, got:\n%s", result)
 	}
-	if !strings.Contains(result, "1 sessions") {
-		t.Errorf("expected 1 sessions in footer, got:\n%s", result)
+	if !strings.Contains(result, "1 session ·") {
+		t.Errorf("expected 1 session in footer, got:\n%s", result)
 	}
 	if !strings.Contains(result, "1h ago") {
 		t.Errorf("expected 1h ago, got:\n%s", result)

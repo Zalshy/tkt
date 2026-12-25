@@ -2380,7 +2380,7 @@ func TestWholeFlow(t *testing.T) {
 		{arch, []string{"new", "Standard work"}, 0, "#1"},
 		{arch, []string{"new", "Risky work", "--tier", "critical"}, 0, "#2"},
 		{arch, []string{"new", "Odd work", "--tier", "urgent"}, 1, "invalid tier"},
-		{arch, []string{"brief", "9"}, 1, "ticket 9 not found"},
+		{arch, []string{"brief", "9"}, 1, "ticket #9 not found"},
 
 		{arch, []string{"edit", "1", "--description", "Files: cmd"}, 0, "#1 edited: description"},
 		{impl, []string{"edit", "1", "--title", "Mine"}, 1, "needs an architect session"},

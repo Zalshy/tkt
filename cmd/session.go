@@ -55,7 +55,7 @@ func runSession(cmd *cobra.Command, args []string) error {
 func runSessionCreate(cmd *cobra.Command) error {
 	// Block system-only roles from user-created sessions.
 	if sessionRole == string(models.RoleMonitor) {
-		return fmt.Errorf("monitor is a system-only role and cannot be used with tkt session")
+		return fmt.Errorf("the role \"monitor\" is reserved and cannot be used. Run: tkt session --role <architect|implementer>")
 	}
 
 	// Validate --name before opening the DB.

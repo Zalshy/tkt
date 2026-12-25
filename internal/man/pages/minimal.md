@@ -11,6 +11,7 @@ The flow:
 - tkt does not touch git and does not run tests. Follow the project's own rules in the brief.
 
 Critical rules:
+- `tkt board`, `tkt lanes` and `tkt timeline` are live, read-only views for people to watch. An agent must not run them: they need a terminal and do not end by themselves.
 - Start a session before writes: `tkt session --role architect` or `tkt session --role implementer`.
 - Multiple agents in the same project dir share one `.tkt/session` file pointer and can race. Use `--session <id-or-name>` on any command to resolve your identity explicitly instead of relying on the file pointer.
 - Statuses are `TODO`, `PLANNING`, `IN_PROGRESS`, `DONE`, `VERIFIED`, `CANCELED`, `ARCHIVED`.
@@ -27,4 +28,4 @@ Critical rules:
 - `DONE -> VERIFIED` requires an architect-effective session different from the submitter.
 - Use `--force` only to record an explicit violation.
 
-Useful pages: `workflow`, `state-machine`, `new`, `start`, `brief`, `plan`, `advance`, `list`, `show`, `stats`.
+Useful pages: `workflow`, `state-machine`, `new`, `start`, `brief`, `plan`, `advance`, `list`, `show`, `stats`, `board`, `lanes`, `timeline`.

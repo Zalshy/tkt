@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/zalshy/tkt/internal/db"
+	"github.com/zalshy/tkt/internal/models"
 	"github.com/zalshy/tkt/internal/role"
 )
 
@@ -95,6 +96,9 @@ func runRoleList(cmd *cobra.Command, args []string) error {
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tBASE ROLE")
 	for _, r := range roles {
+		if r.Name == string(models.RoleMonitor) {
+			continue // reserved: nobody can use it
+		}
 		suffix := ""
 		if r.IsBuiltin {
 			suffix = "  (built-in)"

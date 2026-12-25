@@ -58,14 +58,14 @@ func runArchive(cmd *cobra.Command, args []string) error {
 
 		t, err := ticket.GetByID(id, database)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("#%s: %v", id, err))
+			errs = append(errs, idError(id, err))
 			continue
 		}
 
 		fromStatus := t.Status
 
 		if err := state.Execute(id, models.StatusArchived, "archived", sess, database, false); err != nil {
-			errs = append(errs, fmt.Sprintf("#%s: %v", id, err))
+			errs = append(errs, idError(id, err))
 			continue
 		}
 

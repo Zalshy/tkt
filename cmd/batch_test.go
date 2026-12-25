@@ -95,8 +95,8 @@ func TestBatch_SingleTicketNoDeps(t *testing.T) {
 	if !strings.Contains(out, fmt.Sprintf("#%d", id)) {
 		t.Errorf("expected '#%d' in output, got: %q", id, out)
 	}
-	if !strings.Contains(out, "1 phases remaining") {
-		t.Errorf("expected '1 phases remaining' in summary, got: %q", out)
+	if !strings.Contains(out, "1 phase remaining") {
+		t.Errorf("expected '1 phase remaining' in summary, got: %q", out)
 	}
 }
 
