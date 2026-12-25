@@ -1,0 +1,393 @@
+package board
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/zalshy/tkt/internal/models"
+)
+
+const (
+	minWidth, minHeight = 120, 40
+	margin              = 6  // where the content starts; it ends as far from the right
+	gap                 = 3  // between columns
+	minArchitect        = 34 // narrowest architect box that still reads
+	moreWidth           = 10 // room kept for "+N MORE"
+)
+
+// screen is one frame being drawn.
+type screen struct {
+	grid
+	Model
+	w, h   int
+	colors map[string]string
+}
+
+// View draws the board.
+func (m Model) View() string {
+	if m.width < minWidth || m.height < minHeight {
+		return clip(fmt.Sprintf("WINDOW TOO SMALL, NEEDS %d X %d", minWidth, minHeight), m.width)
+	}
+	s := screen{grid: newGrid(m.width, m.height), Model: m, w: m.width, h: m.height, colors: assignColors(m.data.names())}
+	s.box(1, 0, s.w-2, s.h, dim, "", false)
+	s.header()
+	s.architects()
+	columns := []struct {
+		title, color string
+		tickets      []Ticket
+	}{
+		{"WORK", green, m.data.Work},
+		{"REVIEW", amber, m.data.Review},
+		{"VERIFIED", green, m.data.Verified},
+	}
+	top, height := 10, s.h-23
+	for i, c := range columns {
+		x, w := s.col(i)
+		s.box(x, top, w, height, mix(c.color, .45), "", false)
+		s.put(x+2, top, " "+c.title+" ", style{fg: c.color, bold: true})
+		s.right(x+w-2, top, fmt.Sprintf(" %d ", len(c.tickets)), style{fg: c.color, bold: true})
+		s.column(x+2, top, w-4, height, c.tickets, c.title == "VERIFIED")
+	}
+	s.queue(s.h - 12)
+	s.log(s.h - 9)
+	s.prompt(s.h - 4)
+	return s.String()
+}
+
+// names lists the sessions that can be seen, to give them colours: the
+// architects first, then those at work, then the history.
+func (d Data) names() (architects, working, past []string) {
+	for _, a := range d.Architects {
+		architects = append(architects, a.Name)
+	}
+	for _, t := range slices.Concat(d.Work, d.Review) {
+		working = append(working, t.Architect, t.Implementer)
+	}
+	for _, t := range d.Verified[:min(len(d.Verified), 8)] {
+		past = append(past, t.Architect, t.Implementer)
+	}
+	for _, e := range d.Log {
+		past = append(past, e.Session)
+	}
+	return architects, working, past
+}
+
+func (s screen) color(name string) string {
+	return cmp.Or(s.colors[name], agentColors[hashColor(name)])
+}
+
+// col returns where column i starts and how wide it is.
+func (s screen) col(i int) (x, w int) {
+	span := s.w - 2*margin + gap
+	x = margin + i*span/3
+	return x, margin + (i+1)*span/3 - gap - x
+}
+
+func (s screen) header() {
+	right := s.w - margin
+	clock := "LINK   LIVE   " + s.now.Format("15:04:05")
+	s.put(margin, 1, clip(s.project+" // BOARD", right-margin-width(clock)-2), style{fg: green, bold: true})
+	s.right(right, 1, clock, style{fg: mid})
+
+	d := s.data
+	x := margin
+	for _, stat := range []struct{ label, value, color string }{
+		{"TODO", fmt.Sprint(len(d.Queue)), green},
+		{"WORK", fmt.Sprint(len(d.Work)), green},
+		{"REVIEW", fmt.Sprint(len(d.Review)), amber},
+		{"VERIFIED", fmt.Sprint(len(d.Verified)), green},
+		{"TOKENS TODAY", tokens(d.TokensToday), green},
+	} {
+		x = s.put(x, 2, stat.label+" ", style{fg: mid})
+		x = s.put(x, 2, stat.value, style{fg: stat.color, bold: true}) + 4
+	}
+
+	var share float64
+	if all := len(d.Queue) + len(d.Work) + len(d.Review) + len(d.Verified); all > 0 {
+		share = float64(len(d.Verified)) / float64(all)
+	}
+	start := max(s.w-70, x+len("PROJECT ")+4)
+	size := s.w - 11 - start
+	done := int(math.Round(float64(size) * share))
+	s.right(start-1, 2, "PROJECT", style{fg: mid})
+	s.put(start, 2, strings.Repeat("▊", done), style{fg: green})
+	s.put(start+done, 2, strings.Repeat("▊", size-done), style{fg: mix(green, .14)})
+	s.right(right, 2, fmt.Sprintf("%.0f%%", share*100), style{fg: green, bold: true})
+	s.put(margin, 3, strings.Repeat("─", s.w-2*margin), style{fg: mid})
+}
+
+func (s screen) architects() {
+	all := s.data.Architects
+	span := s.w - 2*margin + gap
+	shown := len(all)
+	if shown > 3 && shown > span/(minArchitect+gap) {
+		span -= moreWidth
+		shown = span / (minArchitect + gap)
+	}
+	const y = 5
+	end := margin
+	for i, a := range all[:shown] {
+		x, w := s.col(i)
+		if len(all) > 3 {
+			w = min(w, span/shown-gap)
+			x = margin + i*(w+gap)
+		}
+		s.architect(x, y, w, a)
+		end = x + w
+	}
+	if shown < len(all) {
+		s.put(end+2, y+1, fmt.Sprintf("+%d MORE", len(all)-shown), style{fg: mid})
+	}
+}
+
+func (s screen) architect(x, y, w int, a Architect) {
+	color := s.color(a.Name)
+	idle := a.Tickets == 0
+	border, fill := color, mix(color, .2)
+	first, second := fmt.Sprintf("%d TICKETS", a.Tickets), fmt.Sprintf("%d TO REVIEW", a.ToReview)
+	firstStyle := style{text, fill, true}
+	if a.Tickets == 1 {
+		first = "1 TICKET"
+	}
+	if idle {
+		border, fill = mix(color, .55), mix(color, .08)
+		first, second = "NO TICKETS", "IDLE SINCE "+age(s.now.Sub(a.LastActive))
+		firstStyle = style{border, fill, false}
+	}
+	secondStyle := style{mix(border, .8), fill, false}
+	if a.ToReview > 0 {
+		secondStyle = style{amber, fill, true}
+	}
+	label := ""
+	if a.Tokens > 0 {
+		label = tokens(a.Tokens) + " TOKENS"
+	}
+
+	s.box(x, y, w, 4, border, fill, idle)
+	s.put(x+2, y, " "+clip(strings.ToUpper(a.Name), w-18)+" ", style{fg: border, bold: true})
+	s.right(x+w-2, y, " ARCHITECT ", style{fg: mix(color, .6)})
+	s.put(x+2, y+1, clip(first, w-4), firstStyle)
+	s.put(x+2, y+2, clip(second, w-5-len(label)), secondStyle)
+	s.right(x+w-2, y+2, label, style{fg: mix(border, .8), bg: fill})
+}
+
+// column fills a column with ticket boxes; the older tickets that have no room
+// for one become a line each, and the rest is counted.
+func (s screen) column(x, top, w, h int, tickets []Ticket, verified bool) {
+	const card, line = 8, 2 // rows taken, including the space below
+	rows, n := h-3, len(tickets)
+	cards := n
+	if n*card-1 > rows {
+		cards = max(1, (rows-4)/card)
+	}
+	var boxed, lines []Ticket
+	limit := n
+	if verified { // newest first, and only the newest gets a box
+		cards = min(n, 1)
+		boxed, lines = tickets[:cards], tickets[cards:]
+		limit = max(4, (h-19)/2)
+	} else { // oldest first
+		boxed, lines = tickets[n-cards:], slices.Clone(tickets[:n-cards])
+		slices.Reverse(lines)
+	}
+
+	y := top + 2
+	for _, t := range boxed {
+		s.card(x, y, w, t)
+		y += card
+	}
+	last := top + h - 2
+	count := len(lines)
+	if slots := (last-y)/line + 1; count > slots || count > limit {
+		count = min(limit, slots-1)
+		s.put(x+2, min(y+count*line+1, last), fmt.Sprintf("+%d MORE", len(lines)-count), style{fg: mid})
+	}
+	for i, t := range lines[:count] {
+		s.line(x, y+i*line, w, t)
+	}
+}
+
+func (s screen) card(x, y, w int, t Ticket) {
+	color := s.color(t.Architect)
+	agent, name := color, "NO AGENT"
+	if t.Implementer != "" {
+		agent, name = s.color(t.Implementer), strings.ToUpper(t.Implementer)
+	}
+	fill, inner := mix(color, .13), mix(agent, .26)
+	review := t.Status == models.StatusDone
+	border, ageColor := color, color
+	if review {
+		border, ageColor = amber, amber
+	}
+	tierColor := mix(color, .65)
+	if t.Tier == "critical" {
+		tierColor = amber
+	}
+
+	s.box(x, y, w, 7, border, fill, t.Status == models.StatusPlanning)
+	s.put(x+2, y, fmt.Sprintf(" #%d ", t.ID), style{fg: color, bold: true})
+	s.right(x+w-2, y, " "+strings.ToUpper(t.Tier)+" ", style{fg: tierColor})
+	since := age(t.InStep)
+	s.put(x+2, y+1, clip(strings.ToUpper(t.Title), w-5-len(since)), style{text, fill, true})
+	s.right(x+w-2, y+1, since, style{fg: ageColor, bg: fill})
+
+	s.box(x+2, y+2, w-4, 4, agent, inner, false)
+	label := ""
+	if t.ImplementerTokens > 0 {
+		label = " " + tokens(t.ImplementerTokens) + " TOKENS "
+	}
+	s.put(x+4, y+2, " "+clip(name, w-10-len(label))+" ", style{agent, fill, true})
+	s.right(x+w-4, y+2, label, style{fg: mix(agent, .75), bg: fill})
+
+	tw := w - 8 // the text inside the agent's box
+	state := func(line string, color string) {
+		s.put(x+4, y+3, clip(line, tw), style{color, inner, true})
+	}
+	note := func(line string, color string) {
+		s.put(x+4, y+4, clip(line, tw), style{fg: color, bg: inner})
+	}
+	switch t.Status {
+	case models.StatusPlanning:
+		state("PLANNING", text)
+		s.light(x+4, y+4, tw, mix(agent, .55), inner)
+	case models.StatusInProgress:
+		state("CODING", text)
+		s.light(x+4, y+4, tw, agent, inner)
+	case models.StatusDone:
+		state("DONE IN "+age(t.InWork), amber)
+		note("▲ "+strings.ToUpper(t.Architect)+" TO VERIFY", amber)
+	case models.StatusVerified:
+		state("VERIFIED BY "+strings.ToUpper(t.VerifiedBy), text)
+		note("WORK "+age(t.InWork)+"   REVIEW "+age(t.InReview), mix(agent, .8))
+	}
+}
+
+// light draws the bar of a working ticket, with a light that runs along it.
+func (s screen) light(x, y, n int, color, fill string) {
+	const period = 24 // frames
+	head := float64(s.frame%period) / period * float64(n+6)
+	for i := range n {
+		share := .22
+		if d := head - float64(i); d >= 0 {
+			share += .78 * max(0, 1-d*.17)
+		}
+		s.put(x+i, y, "▊", style{fg: blend(color, fill, share), bg: fill})
+	}
+}
+
+// line draws a ticket that has no room for a box.
+func (s screen) line(x, y, w int, t Ticket) {
+	color := s.color(t.Architect)
+	fill := mix(color, .13)
+	s.put(x, y, strings.Repeat(" ", w), style{bg: fill})
+	s.put(x, y, "█", style{fg: mix(color, .7), bg: fill})
+	since := age(t.InStep)
+	end := x + w - 2 - len(since) // where the title and the chip must stop
+	if t.Implementer != "" {
+		chip := " " + clip(strings.ToUpper(t.Implementer), w/3) + " "
+		end = x + w - max(6, w/5) - width(chip)
+		agent := s.color(t.Implementer)
+		s.put(end, y, chip, style{agent, mix(agent, .26), true})
+	}
+	title := s.put(x+2, y, fmt.Sprintf("#%d", t.ID), style{color, fill, true}) + 1
+	s.put(title, y, clip(strings.ToUpper(t.Title), end-title-1), style{fg: mix(text, .8), bg: fill})
+	s.right(x+w-1, y, since, style{fg: mix(color, .8), bg: fill})
+}
+
+func (s screen) queue(y int) {
+	s.put(margin, y, "QUEUE", style{fg: green, bold: true})
+	s.put(margin, y+1, fmt.Sprintf("%d WAITING", len(s.data.Queue)), style{fg: mid})
+	x, right := 18, s.w-margin
+	for i, t := range s.data.Queue {
+		id := fmt.Sprintf("#%d", t.ID)
+		title := clip(strings.ToUpper(t.Title), 40)
+		w := len(id) + width(title) + 5
+		room := right
+		if i+1 < len(s.data.Queue) {
+			room -= moreWidth
+		}
+		if x+w > room {
+			s.put(x, y+1, fmt.Sprintf("+%d MORE", len(s.data.Queue)-i), style{fg: mid})
+			return
+		}
+		color := dim
+		if t.Tier == "critical" {
+			color = amber
+		}
+		s.box(x, y, w, 3, color, "", false)
+		s.put(x+2, y+1, id, style{fg: green, bold: true})
+		s.put(x+3+len(id), y+1, title, style{fg: mid})
+		x += w + 2
+	}
+}
+
+func (s screen) log(y int) {
+	s.put(margin, y, strings.Repeat("─", s.w-2*margin), style{fg: mid})
+	for i, e := range s.data.Log {
+		row := y + 1 + i
+		s.put(margin, row, e.At.In(s.now.Location()).Format("15:04:05"), style{fg: mid})
+		s.put(16, row, clip(strings.ToUpper(e.Session), 15), style{fg: s.color(e.Session), bold: true})
+		s.put(32, row, verb(e), style{fg: mid})
+		s.put(42, row, clip(fmt.Sprintf("#%d %s", e.TicketID, strings.ToUpper(e.Title)), s.w-margin-42), style{fg: green})
+	}
+}
+
+func verb(e Event) string {
+	switch {
+	case e.From == "":
+		return "CREATED"
+	case e.To == models.StatusPlanning:
+		return "TOOK"
+	case e.To == models.StatusInProgress && e.From == models.StatusDone:
+		return "REJECTED"
+	case e.To == models.StatusInProgress:
+		return "APPROVED"
+	case e.To == models.StatusDone:
+		return "FINISHED"
+	case e.To == models.StatusTodo:
+		return "REOPENED"
+	}
+	return string(e.To)
+}
+
+func (s screen) prompt(y int) {
+	line, color := "NOTHING NEEDS ATTENTION", green
+	if len(s.data.Review) > 0 {
+		oldest := slices.MaxFunc(s.data.Review, func(a, b Ticket) int { return cmp.Compare(a.InStep, b.InStep) })
+		line = fmt.Sprintf("#%d AWAITS REVIEW", oldest.ID)
+	}
+	if s.err != nil {
+		line, color = "LOAD FAILED: "+strings.ToUpper(s.err.Error()), amber
+	}
+	const quit = "Q QUIT"
+	x := s.put(margin, y, "> "+clip(line, s.w-2*margin-width(quit)-6)+" ", style{fg: color, bold: true})
+	if s.frame%12 < 7 {
+		s.put(x, y, "█", style{fg: color})
+	}
+	x = s.put(s.w-margin-len(quit), y, "Q", style{fg: green, bold: true}) + 1
+	s.put(x, y, "QUIT", style{fg: mid})
+}
+
+func age(d time.Duration) string {
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("%dM", max(0, int(d.Minutes())))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dH", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dD", int(d.Hours()/24))
+}
+
+func tokens(n int64) string {
+	switch {
+	case n >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(n)/1e6)
+	case n >= 1000:
+		return fmt.Sprintf("%dK", (n+500)/1000)
+	}
+	return fmt.Sprint(n)
+}

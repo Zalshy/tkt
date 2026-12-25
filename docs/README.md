@@ -30,5 +30,6 @@ Per-command documentation with all flags, defaults, and behaviour notes.
 | [cleanup.md](cleanup.md) | `tkt cleanup` | Remove stale or orphaned data |
 | [archive.md](archive.md) | `tkt archive` | Archive a VERIFIED ticket |
 | [monitor.md](monitor.md) | `tkt monitor` | Live terminal UI for watching ticket activity |
+| [board.md](board.md) | `tkt board` | Live read-only board of architects and tickets |
 
 `tkt doc` manages project-local documents. `tkt man` reads built-in manuals shipped with the binary, including compact LLM guidance via `tkt man minimal` / `tkt man llm`.
