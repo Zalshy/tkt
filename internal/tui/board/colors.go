@@ -1,9 +1,7 @@
 package board
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
 	"strconv"
 )
 
@@ -36,16 +34,10 @@ func blend(color, into string, share float64) string {
 }
 
 // assignColors gives the active architects the first colours. Every other name
-// walks through the colours left in the order its session was created, so that
-// what is on screen never changes a colour.
+// walks through the colours left in the order it first appeared, so that what is
+// on screen never changes a colour.
 func assignColors(d Data) map[string]string {
-	architects, names := d.Architects, slices.Clone(d.Sessions)
-	// A name without a session row needs a colour too: after the sessions, by ticket.
-	tickets := slices.Concat(d.Queue, d.Work, d.Review, d.Verified)
-	slices.SortFunc(tickets, func(a, b Ticket) int { return cmp.Compare(a.ID, b.ID) })
-	for _, t := range tickets {
-		names = append(names, t.Architect, t.Implementer, t.VerifiedBy)
-	}
+	architects, names := d.Architects, d.Names
 	colors := map[string]string{}
 	for i, a := range architects {
 		colors[a.Name] = agentColors[i%len(agentColors)]

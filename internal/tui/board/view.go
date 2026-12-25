@@ -80,7 +80,7 @@ func (s screen) full() {
 	s.prompt(s.h - 4)
 }
 
-// color is mid for a ticket that names nobody.
+// color is mid for a name the history does not have, such as the empty one.
 func (s screen) color(name string) string { return cmp.Or(s.colors[name], mid) }
 
 // col returns where column i starts and how wide it is, between two margins.

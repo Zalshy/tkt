@@ -22,7 +22,7 @@ type Data struct {
 	Verified    []Ticket    // newest first
 	Log         []Event     // the last three, newest first
 	TokensToday int64
-	Sessions    []string // the names of all sessions, ended ones too, oldest first
+	Names       []string // every name in the ticket history, by first appearance; may repeat
 }
 
 // Architect is an active session with base role architect.
@@ -171,16 +171,26 @@ func Load(db *sql.DB, now time.Time) (Data, error) {
 		return Data{}, fmt.Errorf("board.Load: usage: %w", err)
 	}
 
-	err = query(db, `SELECT name FROM sessions ORDER BY created_at, rowid`, func(scan func(...any) error) error {
-		var name string
-		if err := scan(&name); err != nil {
+	// Every row, deleted ones too: the list must only grow at its end, and
+	// sessions are purged. "started by X" is the only trace some X leave.
+	err = query(db, `
+		SELECT name, body FROM (
+			SELECT created_at, 0 AS source, id, created_by AS name, '' AS body FROM tickets
+			UNION ALL
+			SELECT created_at, 1, id, session_name, CASE kind WHEN 'transition' THEN body ELSE '' END FROM ticket_log
+		) ORDER BY created_at, source, id`, func(scan func(...any) error) error {
+		var name, body string
+		if err := scan(&name, &body); err != nil {
 			return err
 		}
-		d.Sessions = append(d.Sessions, name)
+		if by, ok := strings.CutPrefix(body, "started by "); ok {
+			d.Names = append(d.Names, by)
+		}
+		d.Names = append(d.Names, name)
 		return nil
 	})
 	if err != nil {
-		return Data{}, fmt.Errorf("board.Load: sessions: %w", err)
+		return Data{}, fmt.Errorf("board.Load: names: %w", err)
 	}
 
 	// Sorted before the split, so that Verified comes out newest first.
