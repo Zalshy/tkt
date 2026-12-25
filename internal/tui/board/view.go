@@ -12,12 +12,15 @@ import (
 
 const (
 	fullWidth, fullHeight       = 120, 40
+	compactWidth, compactHeight = 90, 22
 	columnsWidth, columnsHeight = 90, 12
+	queueHeight                 = 29 // from which the compact board shows the queue
 
 	margin       = 6  // where the content starts; it ends as far from the right
 	gap          = 3  // between columns
 	minArchitect = 34 // narrowest architect box that still reads
 	moreWidth    = 10 // room kept for "+N MORE"
+	narrowColumn = 36 // below it the compact board shortens its labels
 )
 
 // screen is one frame being drawn.
@@ -34,6 +37,8 @@ func (m Model) View() string {
 	switch {
 	case s.w >= fullWidth && s.h >= fullHeight:
 		s.full()
+	case s.w >= compactWidth && s.h >= compactHeight:
+		s.compact()
 	case s.w >= columnsWidth && s.h >= columnsHeight:
 		s.columns()
 	default:
@@ -45,7 +50,7 @@ func (m Model) View() string {
 func (s screen) full() {
 	s.box(1, 0, s.w-2, s.h, dim, "", false)
 	s.header()
-	s.architects()
+	s.architects(5, margin, gap, false)
 	columns := []struct {
 		title, color string
 		tickets      []Ticket
@@ -56,13 +61,16 @@ func (s screen) full() {
 	}
 	top, height := 10, s.h-23
 	for i, c := range columns {
-		x, w := s.col(i)
+		x, w := s.col(i, margin, gap)
 		s.box(x, top, w, height, mix(c.color, .45), "", false)
 		s.put(x+2, top, " "+c.title+" ", style{fg: c.color, bold: true})
 		s.right(x+w-2, top, fmt.Sprintf(" %d ", len(c.tickets)), style{fg: c.color, bold: true})
 		s.column(x+2, top, w-4, height, c.tickets, c.title == "VERIFIED")
 	}
-	s.queue(s.h - 12)
+	y := s.h - 12
+	s.put(margin, y, "QUEUE", style{fg: green, bold: true})
+	s.put(margin, y+1, fmt.Sprintf("%d WAITING", len(s.data.Queue)), style{fg: mid})
+	s.queue(18, y, s.w-margin, 2)
 	s.log(s.h - 9)
 	s.prompt(s.h - 4)
 }
@@ -89,8 +97,8 @@ func (s screen) color(name string) string {
 	return cmp.Or(s.colors[name], agentColors[hashColor(name)])
 }
 
-// col returns where column i starts and how wide it is.
-func (s screen) col(i int) (x, w int) {
+// col returns where column i starts and how wide it is, between two margins.
+func (s screen) col(i, margin, gap int) (x, w int) {
 	span := s.w - 2*margin + gap
 	x = margin + i*span/3
 	return x, margin + (i+1)*span/3 - gap - x
@@ -135,7 +143,7 @@ func (s screen) counts(y, gap int, stats []stat) {
 	}
 }
 
-func (s screen) architects() {
+func (s screen) architects(y, margin, gap int, compact bool) {
 	all := s.data.Architects
 	span := s.w - 2*margin + gap
 	shown := len(all)
@@ -143,15 +151,14 @@ func (s screen) architects() {
 		span -= moreWidth
 		shown = span / (minArchitect + gap)
 	}
-	const y = 5
 	end := margin
 	for i, a := range all[:shown] {
-		x, w := s.col(i)
+		x, w := s.col(i, margin, gap)
 		if len(all) > 3 {
 			w = min(w, span/shown-gap)
 			x = margin + i*(w+gap)
 		}
-		s.architect(x, y, w, a)
+		s.architect(x, y, w, a, compact && w < narrowColumn)
 		end = x + w
 	}
 	if shown < len(all) {
@@ -159,7 +166,9 @@ func (s screen) architects() {
 	}
 }
 
-func (s screen) architect(x, y, w int, a Architect) {
+// architect draws the box of an architect; short drops the words that a narrow
+// box has no room for.
+func (s screen) architect(x, y, w int, a Architect, short bool) {
 	color := s.color(a.Name)
 	idle := a.Tickets == 0
 	border, fill := color, mix(color, .2)
@@ -179,12 +188,19 @@ func (s screen) architect(x, y, w int, a Architect) {
 	}
 	label := ""
 	if a.Tokens > 0 {
-		label = tokens(a.Tokens) + " TOKENS"
+		label = tokens(a.Tokens)
+		if !short {
+			label += " TOKENS"
+		}
 	}
 
 	s.box(x, y, w, 4, border, fill, idle)
-	s.put(x+2, y, " "+clip(strings.ToUpper(a.Name), w-18)+" ", style{fg: border, bold: true})
-	s.right(x+w-2, y, " ARCHITECT ", style{fg: mix(color, .6)})
+	room := w - 6 // for the name
+	if !short {
+		room = w - 18
+		s.right(x+w-2, y, " ARCHITECT ", style{fg: mix(color, .6)})
+	}
+	s.put(x+2, y, " "+clip(strings.ToUpper(a.Name), room)+" ", style{fg: border, bold: true})
 	s.put(x+2, y+1, clip(first, w-4), firstStyle)
 	s.put(x+2, y+2, clip(second, w-5-len(label)), secondStyle)
 	s.right(x+w-2, y+2, label, style{fg: mix(border, .8), bg: fill})
@@ -212,7 +228,7 @@ func (s screen) column(x, top, w, h int, tickets []Ticket, verified bool) {
 
 	y := top + 2
 	for _, t := range boxed {
-		s.card(x, y, w, t)
+		s.card(x, y, w, t, false)
 		y += card
 	}
 	last := top + h - 2
@@ -226,7 +242,8 @@ func (s screen) column(x, top, w, h int, tickets []Ticket, verified bool) {
 	}
 }
 
-func (s screen) card(x, y, w int, t Ticket) {
+// card draws the box of a ticket; short is for a narrow column.
+func (s screen) card(x, y, w int, t Ticket, short bool) {
 	color := s.color(t.Architect)
 	agent, name := color, "NO AGENT"
 	if t.Implementer != "" {
@@ -254,6 +271,9 @@ func (s screen) card(x, y, w int, t Ticket) {
 	label := ""
 	if t.ImplementerTokens > 0 {
 		label = " " + tokens(t.ImplementerTokens) + " TOKENS "
+		if short {
+			label = " " + tokens(t.ImplementerTokens) + " "
+		}
 	}
 	s.put(x+4, y+2, " "+clip(name, w-10-len(label))+" ", style{agent, fill, true})
 	s.right(x+w-4, y+2, label, style{fg: mix(agent, .75), bg: fill})
@@ -274,9 +294,17 @@ func (s screen) card(x, y, w int, t Ticket) {
 		s.light(x+4, y+4, tw, agent, inner)
 	case models.StatusDone:
 		state("DONE IN "+age(t.InWork), amber)
-		note("▲ "+strings.ToUpper(t.Architect)+" TO VERIFY", amber)
+		who := strings.ToUpper(t.Architect) + " "
+		if short {
+			who = ""
+		}
+		note("▲ "+who+"TO VERIFY", amber)
 	case models.StatusVerified:
-		state("VERIFIED BY "+strings.ToUpper(t.VerifiedBy), text)
+		by := " BY " + strings.ToUpper(t.VerifiedBy)
+		if short {
+			by = ""
+		}
+		state("VERIFIED"+by, text)
 		note("WORK "+age(t.InWork)+"   REVIEW "+age(t.InReview), mix(agent, .8))
 	}
 }
@@ -323,10 +351,9 @@ func (s screen) line(x, y, w int, t Ticket) {
 	s.right(x+w-1, y, since, style{fg: mix(color, .8), bg: fill})
 }
 
-func (s screen) queue(y int) {
-	s.put(margin, y, "QUEUE", style{fg: green, bold: true})
-	s.put(margin, y+1, fmt.Sprintf("%d WAITING", len(s.data.Queue)), style{fg: mid})
-	x, right := 18, s.w-margin
+// queue draws the waiting tickets as boxes from x on, as far as they fit
+// before right.
+func (s screen) queue(x, y, right, space int) {
 	for i, t := range s.data.Queue {
 		id := fmt.Sprintf("#%d", t.ID)
 		title := clip(strings.ToUpper(t.Title), 40)
@@ -336,7 +363,7 @@ func (s screen) queue(y int) {
 			room -= moreWidth
 		}
 		if x+w > room {
-			s.put(x, y+1, fmt.Sprintf("+%d MORE", len(s.data.Queue)-i), style{fg: mid})
+			s.put(x+2-space, y+1, fmt.Sprintf("+%d MORE", len(s.data.Queue)-i), style{fg: mid})
 			return
 		}
 		color := dim
@@ -346,7 +373,7 @@ func (s screen) queue(y int) {
 		s.box(x, y, w, 3, color, "", false)
 		s.put(x+2, y+1, id, style{fg: green, bold: true})
 		s.put(x+3+len(id), y+1, title, style{fg: mid})
-		x += w + 2
+		x += w + space
 	}
 }
 
