@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"database/sql"
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -22,21 +23,26 @@ func init() {
 }
 
 func runBoard(cmd *cobra.Command, args []string) error {
+	return runApp("board", board.New)
+}
+
+// runApp opens the project and runs the app that newModel makes of it.
+func runApp(name string, newModel func(*sql.DB, *config.ProjectConfig) board.Model) error {
 	root, err := requireRoot()
 	if err != nil {
 		return err
 	}
 	database, err := db.Open(root)
 	if err != nil {
-		return fmt.Errorf("board: open db: %w", err)
+		return fmt.Errorf("%s: open db: %w", name, err)
 	}
 	defer database.Close()
 	cfg, err := config.LoadProject(root)
 	if err != nil {
-		return fmt.Errorf("board: load config: %w", err)
+		return fmt.Errorf("%s: load config: %w", name, err)
 	}
-	if _, err := tea.NewProgram(board.New(database, cfg), tea.WithAltScreen()).Run(); err != nil {
-		return fmt.Errorf("board: tui: %w", err)
+	if _, err := tea.NewProgram(newModel(database, cfg), tea.WithAltScreen()).Run(); err != nil {
+		return fmt.Errorf("%s: tui: %w", name, err)
 	}
 	return nil
 }

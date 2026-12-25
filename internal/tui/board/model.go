@@ -10,9 +10,10 @@ import (
 
 const frameTime = 90 * time.Millisecond
 
-// Model is the app behind `tkt board`.
+// Model is the app behind `tkt board` and `tkt lanes`.
 type Model struct {
 	db            *sql.DB
+	lanes         bool // show Lanes instead of the board
 	poll          time.Duration
 	width, height int
 	data          Data
@@ -37,6 +38,13 @@ func New(db *sql.DB, cfg *config.ProjectConfig) Model {
 		poll = 3 * time.Second
 	}
 	return Model{db: db, poll: poll, now: time.Now()}
+}
+
+// NewLanes returns Lanes of the project cfg, reading from db.
+func NewLanes(db *sql.DB, cfg *config.ProjectConfig) Model {
+	m := New(db, cfg)
+	m.lanes = true
+	return m
 }
 
 // Init starts loading and the two clocks.
