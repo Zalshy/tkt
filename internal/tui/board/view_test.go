@@ -99,6 +99,19 @@ func TestView(t *testing.T) {
 	}
 }
 
+// The queue must not take the room of a box when the window grows.
+func TestViewCompactKeepsBoxes(t *testing.T) {
+	d := Data{Queue: []Ticket{{ID: 4, Status: models.StatusTodo}}}
+	for i := range 3 {
+		d.Work = append(d.Work, Ticket{ID: int64(i + 1), Status: models.StatusInProgress})
+	}
+	for h := 28; h <= 39; h++ {
+		if view := render(100, h, loadedMsg{data: d}); strings.Count(view, "CODING") != 3 {
+			t.Errorf("not three boxes at height %d:\n%s", h, view)
+		}
+	}
+}
+
 func TestViewSingleArchitect(t *testing.T) {
 	d := Data{Architects: []Architect{{Name: "architect-web"}}}
 	if view := render(60, 18, loadedMsg{data: d}); !strings.Contains(view, "ARCHITECT-WEB ") || strings.Contains(view, "x1") {

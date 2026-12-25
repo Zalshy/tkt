@@ -14,7 +14,7 @@ const (
 	fullWidth, fullHeight       = 120, 40
 	compactWidth, compactHeight = 90, 22
 	columnsWidth, columnsHeight = 90, 12
-	queueHeight                 = 29 // from which the compact board shows the queue
+	queueHeight                 = 31 // from which the compact board shows the queue
 
 	margin       = 6  // where the content starts; it ends as far from the right
 	gap          = 3  // between columns
