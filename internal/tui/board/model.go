@@ -2,7 +2,6 @@ package board
 
 import (
 	"database/sql"
-	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -14,7 +13,6 @@ const frameTime = 90 * time.Millisecond
 // Model is the app behind `tkt board`.
 type Model struct {
 	db            *sql.DB
-	project       string
 	poll          time.Duration
 	width, height int
 	data          Data
@@ -38,7 +36,7 @@ func New(db *sql.DB, cfg *config.ProjectConfig) Model {
 	if poll <= 0 {
 		poll = 3 * time.Second
 	}
-	return Model{db: db, project: strings.ToUpper(cfg.Name), poll: poll, now: time.Now()}
+	return Model{db: db, poll: poll, now: time.Now()}
 }
 
 // Init starts loading and the two clocks.

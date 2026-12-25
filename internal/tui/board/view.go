@@ -89,9 +89,8 @@ func (s screen) col(i int) (x, w int) {
 
 func (s screen) header() {
 	right := s.w - margin
-	clock := "LINK   LIVE   " + s.now.Format("15:04:05")
-	s.put(margin, 1, clip(s.project+" // BOARD", right-margin-width(clock)-2), style{fg: green, bold: true})
-	s.right(right, 1, clock, style{fg: mid})
+	s.put(margin, 1, "TKT // BOARD", style{fg: green, bold: true})
+	s.right(right, 1, s.now.Format("15:04:05"), style{fg: mid})
 
 	d := s.data
 	x := margin

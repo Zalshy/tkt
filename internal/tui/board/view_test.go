@@ -15,7 +15,7 @@ import (
 )
 
 func render(w, h int, msg loadedMsg) string {
-	var m tea.Model = New(nil, &config.ProjectConfig{Name: "demo-shop"})
+	var m tea.Model = New(nil, &config.ProjectConfig{})
 	m, _ = m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	m, _ = m.Update(msg)
 	return ansi.Strip(m.View())
@@ -53,7 +53,7 @@ func TestView(t *testing.T) {
 	}{
 		{"full at 120", 120, 40, loadedMsg{data: busy()}, []string{"+11 MORE", "+4 MORE", "NO AGENT", "…", "#40 AWAITS REVIEW"}},
 		{"full at 180", 180, 50, loadedMsg{data: busy()}, []string{"█ #10 ", "+7 MORE", "+2 MORE"}},
-		{"full at 240", 240, 60, loadedMsg{data: busy()}, []string{"DEMO-SHOP // BOARD", "Q QUIT"}},
+		{"full at 240", 240, 60, loadedMsg{data: busy()}, []string{"TKT // BOARD", "Q QUIT"}},
 		{"empty project", 180, 50, loadedMsg{}, []string{"0 WAITING", "0%", "NOTHING NEEDS ATTENTION"}},
 		{"load failed", 180, 50, loadedMsg{err: errors.New("database is locked")}, []string{"LOAD FAILED: DATABASE IS LOCKED"}},
 		{"too small", 119, 40, loadedMsg{}, []string{"WINDOW TOO SMALL"}},
