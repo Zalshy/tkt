@@ -9,15 +9,14 @@ import (
 	"github.com/zalshy/tkt/internal/models"
 )
 
-// summary is the top row of the small layouts: the architect seen last, how
-// many there are, and the clock.
-func (s screen) summary() {
+// summary is the top row of the small layouts: of the architects all, the one
+// seen last, how many there are, and the clock.
+func (s screen) summary(all []Architect) {
 	clock, room := "", s.w-5
 	if s.w >= 36 {
 		clock = s.now.Format("15:04")
 		room -= len(clock) + 1
 	}
-	all := s.data.Architects
 	if len(all) == 0 {
 		s.put(3, 0, clip("NO ARCHITECT", room), style{fg: dim, bold: true})
 		s.right(s.w-2, 0, clock, style{fg: mid})
@@ -39,6 +38,39 @@ func (s screen) summary() {
 	s.right(s.w-2, 0, clock, style{fg: mix(color, .8)})
 }
 
+// ground draws what is behind a ticket, its tint, its bar and on one row the
+// light, and returns the colours of what goes on it.
+func (s screen) ground(x, y, w, rows int, status models.Status, owner, agent string) (color, fill, faded string) {
+	review, verified := status == models.StatusDone, status == models.StatusVerified
+	color, fill = owner, mix(owner, .16)
+	if review {
+		color, fill = amber, mix(amber, .16)
+	}
+	barColor, faded := color, color
+	if verified {
+		fill = mix(color, .07)
+		barColor, faded = mix(color, .4), mix(color, .55)
+	}
+	bar := "█"
+	if status == models.StatusPlanning {
+		bar = "╎"
+	}
+	for j := range rows {
+		s.put(x, y+j, strings.Repeat(" ", max(0, w)), style{bg: fill})
+		s.put(x, y+j, bar, style{fg: barColor, bg: fill})
+	}
+	if rows == 1 && !review && !verified { // the light runs behind the text
+		head, tint := s.lightHead(w), agent
+		if status == models.StatusPlanning {
+			tint = mix(agent, .6)
+		}
+		for i := 1; i < w; i++ {
+			s.put(x+i, y, " ", style{bg: blend(tint, fill, .38*glow(head, i, .12))})
+		}
+	}
+	return color, fill, faded
+}
+
 // item draws a ticket of the small layouts on one or two rows.
 func (s screen) item(x, y, w, rows int, t Ticket) {
 	review, verified := t.Status == models.StatusDone, t.Status == models.StatusVerified
@@ -48,39 +80,24 @@ func (s screen) item(x, y, w, rows int, t Ticket) {
 	if t.Implementer != "" {
 		agent, name = s.color(t.Implementer), strings.ToUpper(t.Implementer)
 	}
+	if s.lanes { // by agent, whose name is already beside it
+		owner = agent
+	}
+	color, fill, faded := s.ground(x, y, w, rows, t.Status, owner, agent)
 	since := age(t.InStep)
-	color, fill := owner, mix(owner, .16)
 	if review {
-		color, fill, since = amber, mix(amber, .16), "▲ "+since
+		since = "▲ " + since
 	}
-	barColor, faded, titleStyle := color, color, style{fg: text, bold: true}
+	titleStyle := style{fg: text, bold: true}
 	if verified {
-		fill = mix(color, .07)
-		barColor, faded, titleStyle = mix(color, .4), mix(color, .55), style{fg: mix(text, .55)}
-	}
-	bar := "█"
-	if planning {
-		bar = "╎"
-	}
-	for j := range rows {
-		s.put(x, y+j, strings.Repeat(" ", max(0, w)), style{bg: fill})
-		s.put(x, y+j, bar, style{fg: barColor, bg: fill})
-	}
-	if rows == 1 && !review && !verified { // the light runs behind the text
-		head, tint := s.lightHead(w), agent
-		if planning {
-			tint = mix(agent, .6)
-		}
-		for i := 1; i < w; i++ {
-			s.put(x+i, y, " ", style{bg: blend(tint, fill, .38*glow(head, i, .12))})
-		}
+		titleStyle = style{fg: mix(text, .55)}
 	}
 
 	id := fmt.Sprintf("#%d", t.ID)
 	s.put(x+2, y, id, style{fg: faded, bold: true})
 	s.right(x+w-1, y, since, style{fg: faded, bold: review})
 	room := w - len(id) - width(since) - 5
-	if rows == 1 && w >= 48 && t.Implementer != "" {
+	if rows == 1 && w >= 48 && t.Implementer != "" && !s.lanes {
 		chip := " " + clip(name, w/3) + " "
 		fg, bg := agent, mix(agent, .26)
 		if verified {
@@ -108,9 +125,20 @@ func (s screen) item(x, y, w, rows int, t Ticket) {
 	}
 }
 
+// shortStats are the stats and their gap, shortened for a narrow window.
+func (s screen) shortStats() ([]stat, int) {
+	stats := s.stats()
+	if s.w >= 48 {
+		return stats, 3
+	}
+	stats = stats[1:]
+	stats[2].label = "OK"
+	return stats, 2
+}
+
 // columns is the layout of a wide and short window.
 func (s screen) columns() {
-	s.summary()
+	s.summary(s.data.Architects)
 	w := (s.w - 6) / 3
 	last := s.h - 3 // a row stays empty above the prompt
 	for i, c := range []struct {
@@ -147,16 +175,12 @@ func (s screen) columns() {
 
 // list is the layout of a narrow or very short window.
 func (s screen) list() {
-	s.summary()
+	s.summary(s.data.Architects)
 	bottom := s.h // the first row the list may not use
 	if s.err != nil {
 		bottom--
 	}
-	stats, gap := s.stats(), 3
-	if s.w < 48 {
-		stats, gap = stats[1:], 2
-		stats[2].label = "OK"
-	}
+	stats, gap := s.shortStats()
 	if bottom > 1 {
 		s.counts(1, gap, stats)
 	}

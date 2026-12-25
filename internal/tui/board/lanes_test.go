@@ -110,8 +110,6 @@ func TestLanesView(t *testing.T) {
 		{"many, 180x50", 180, 50, many(), []string{"#39 ", "#40 ", "MORE"}, nil},
 		{"agent names", 90, 24, named(), []string{"█IMPL-41 110K", "█IMPL-123456 "}, []string{"80K"}},
 		{"empty", 90, 24, Data{}, []string{"TKT // LANES", "NOTHING NEEDS ATTENTION"}, []string{"MORE"}},
-		{"too narrow", 89, 40, crew(), []string{"WINDOW TOO SMALL", "90 X 24"}, []string{"#1"}},
-		{"too low", 200, 23, crew(), []string{"WINDOW TOO SMALL"}, []string{"#1"}},
 		{"one cell", 1, 1, many(), nil, nil},
 		{"nothing", 0, 0, many(), nil, nil},
 	}
