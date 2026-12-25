@@ -29,7 +29,7 @@ func Add(title, body, audience string, actor *models.Session, db *sql.DB) (*mode
 		return nil, fmt.Errorf("body must not be empty")
 	}
 	if err := checkAudience(audience); err != nil {
-		return nil, fmt.Errorf("%w", err)
+		return nil, err
 	}
 
 	result, err := db.Exec(
@@ -134,7 +134,7 @@ func Update(id int, title, body, audience string, actor *models.Session, db *sql
 	}
 	if audience != "" {
 		if err := checkAudience(audience); err != nil {
-			return fmt.Errorf("%w", err)
+			return err
 		}
 	}
 

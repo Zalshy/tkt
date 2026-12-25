@@ -8,9 +8,6 @@ import (
 	"github.com/zalshy/tkt/internal/ticket"
 )
 
-// parseIDs splits a raw comma-separated ID string into a deduplicated,
-// ordered slice of trimmed ID strings.
-// Returns error if any segment is empty after trimming (e.g. "33,,34").
 // idError names the ticket an error is about, unless the message already does.
 func idError(id string, err error) string {
 	if errors.Is(err, ticket.ErrNotFound) {
@@ -19,6 +16,9 @@ func idError(id string, err error) string {
 	return "#" + strings.TrimPrefix(id, "#") + ": " + err.Error()
 }
 
+// parseIDs splits a raw comma-separated ID string into a deduplicated,
+// ordered slice of trimmed ID strings.
+// Returns error if any segment is empty after trimming (e.g. "33,,34").
 func parseIDs(raw string) ([]string, error) {
 	segments := strings.Split(raw, ",")
 	seen := make(map[string]bool, len(segments))

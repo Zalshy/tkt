@@ -61,7 +61,7 @@ func runSessionCreate(cmd *cobra.Command) error {
 	// Validate --name before opening the DB.
 	if sessionName != "" {
 		if err := session.ValidateName(sessionName); err != nil {
-			return fmt.Errorf("session: invalid name: %w", err)
+			return err
 		}
 	}
 
@@ -84,7 +84,7 @@ func runSessionCreate(cmd *cobra.Command) error {
 		if sessionRole == "orchestrator" {
 			return fmt.Errorf(`"orchestrator" was a beta role that didn't make it in the end. Use: tkt session --role architect`)
 		}
-		return fmt.Errorf("invalid role %q — not a registered role", sessionRole)
+		return fmt.Errorf("role %q does not exist. See: tkt role list", sessionRole)
 	}
 
 	s, err := session.Create(models.Role(sessionRole), sessionName, database, root)

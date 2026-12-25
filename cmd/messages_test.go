@@ -54,6 +54,8 @@ func TestMessages(t *testing.T) {
 	}{
 		{[]string{"role", "list"}, "implementer"},
 		{[]string{"session", "--role", "monitor"}, `the role "monitor" is reserved and cannot be used`},
+		{[]string{"session", "--role", "architect", "--name", "A B"}, `session name "A B" is invalid: use lowercase`},
+		{[]string{"session", "--role", "nobody"}, `role "nobody" does not exist. See: tkt role list`},
 		{[]string{"plan", "1", "--body", "x"}, "ticket #1 is in TODO: a plan is written in PLANNING. Run: tkt advance 1 --to PLANNING"},
 		{[]string{"board"}, "tkt board needs a terminal"},
 		{[]string{"lanes"}, "tkt lanes needs a terminal"},

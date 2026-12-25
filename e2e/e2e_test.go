@@ -1625,7 +1625,7 @@ func TestE2E(t *testing.T) {
 			t.Fatalf("session file/row mismatch: file=%q rowID=%q rowName=%q", sessionID, id, name)
 		}
 
-		if _, stderr, code := run(t, dir, "session", "--role", "architect", "--name", "Bad_Name"); code == 0 || !strings.Contains(stderr, "invalid name") {
+		if _, stderr, code := run(t, dir, "session", "--role", "architect", "--name", "Bad_Name"); code == 0 || !strings.Contains(stderr, "is invalid") {
 			t.Fatalf("expected invalid explicit name error, got code=%d stderr=%q", code, stderr)
 		}
 		if _, stderr, code := run(t, dir, "session", "--name", "lonely"); code == 0 || !strings.Contains(stderr, "--name requires --role") {
@@ -2080,7 +2080,7 @@ func TestOrchestratorRemoved(t *testing.T) {
 		want string
 	}{
 		{[]string{"session", "--role", "orchestrator"}, "was a beta role that didn't make it in the end"},
-		{[]string{"session", "--role", "nosuchrole"}, "invalid role"},
+		{[]string{"session", "--role", "nosuchrole"}, "does not exist"},
 		{[]string{"advance", "1", "--as", "someone", "--note", "x"}, "unknown flag: --as"},
 	} {
 		stdout, stderr, code := run(t, dir, tt.args...)
