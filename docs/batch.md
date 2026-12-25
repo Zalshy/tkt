@@ -17,9 +17,9 @@ tkt batch [flags]
 
 ## Notes / Behaviour
 
-- A phase is a set of tickets whose dependencies are all resolved (VERIFIED or absent).
+- A phase is a set of tickets whose dependencies are all resolved (VERIFIED, CANCELED or absent).
 - Tickets are grouped by dependency depth; phase 1 is immediately executable.
-- Within a phase, tickets are ordered by tier (critical first) then attention level.
+- Within a phase, tickets are ordered by ID.
 - `--n` controls how many phases ahead to show; increase when planning long-horizon work.
 - `--json` outputs an object with `phases` and `summary` for scripts and LLM tools.
 

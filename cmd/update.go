@@ -10,7 +10,7 @@ import (
 
 var updateCmd = &cobra.Command{
 	Use:   "update <id>",
-	Short: "Update main_type or attention_level of a ticket",
+	Short: "Update the type label or attention level of a ticket",
 	Args:  cobra.ExactArgs(1),
 	RunE:  runUpdate,
 }

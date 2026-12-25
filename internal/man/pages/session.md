@@ -18,13 +18,13 @@ tkt session [flags]
 
 ## Notes / Behaviour
 
-- `--role` and `--end` are mutually exclusive; providing both is an error.
+- With `--role`, `--end` is ignored.
 - When called with no flags, prints the current active session.
 - Normal usage is `tkt session --role <role>`; tkt generates the session name automatically.
 - `--name` is optional advanced usage for deterministic automation, debugging, or rare cases that need a specific session name.
-- `--name` requires `--role`; it cannot be used with `--end`.
+- `--name` requires `--role`; it is refused without it.
 - Explicit session names must be lowercase alphanumeric with hyphens, max 32 characters.
-- Built-in roles are `architect`, `implementer`, and `monitor`; custom roles can be created with `tkt role create` (based on `architect` or `implementer`).
+- Built-in roles are `architect` and `implementer`; custom roles can be created with `tkt role create` (based on `architect` or `implementer`).
 - Only one session is active at a time per project directory — `tkt session --role X` overwrites the `.tkt/session` file pointer. Concurrent agents in the same directory should use the global `--session <id-or-name>` flag (see [global-flags.md](global-flags.md)) to name their session on each command without racing the file pointer.
 
 ## Examples

@@ -115,7 +115,7 @@ func runList(cmd *cobra.Command, args []string) error {
 	fmt.Fprintln(out)
 
 	if listStatus != "" && !result.HasMore {
-		fmt.Fprintf(out, "\n%d tickets in %s.\n", len(result.Tickets), listStatus)
+		fmt.Fprintf(out, "\n%d %s in %s.\n", len(result.Tickets), output.Plural(len(result.Tickets), "ticket", "tickets"), listStatus)
 	}
 
 	return nil

@@ -19,7 +19,7 @@ tkt update <id> [flags]
 
 - At least one of `--type` or `--attention` is required; calling with neither is an error.
 - `--attention` of `0` clears the attention level (unset).
-- Type labels are free-form strings; no validation is performed.
+- Type labels are free-form strings of at most 30 characters.
 - To update tier, use `tkt tier <id> <tier>` instead.
 
 ## Examples

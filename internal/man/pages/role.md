@@ -20,18 +20,18 @@ tkt role delete <name>
 
 ### role list
 
-No flags beyond the global `--dir`.
+No flags beyond the global `--dir` and `--session`.
 
 ### role delete
 
-No flags beyond the global `--dir`.
+No flags beyond the global `--dir` and `--session`.
 
 ## Notes / Behaviour
 
 - `--like` is required for `role create`; omitting it is an error.
 - Custom role names must match `[a-z][a-z0-9_]*` (lowercase letter, then lowercase letters/digits/underscores — no hyphens), 2–64 characters.
 - Custom roles inherit all permissions of their base role.
-- Built-in roles `architect` and `implementer` cannot be deleted.
+- Built-in roles `architect` and `implementer` cannot be deleted, and neither can a role that an active session uses.
 - A session started with a custom role is treated identically to a session with the base role for all isolation and permission checks.
 
 ## Examples

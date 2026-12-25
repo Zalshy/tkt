@@ -621,7 +621,7 @@ func TestCreate_MainTypeTooLong(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for main_type > 30 chars, got nil")
 	}
-	if !strings.Contains(err.Error(), "main_type exceeds 30 character limit") {
+	if !strings.Contains(err.Error(), "type must be at most 30 characters") {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
@@ -782,7 +782,7 @@ func TestUpdate_MainTypeTooLong(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for main_type > 30 chars, got nil")
 	}
-	if !strings.Contains(err.Error(), "main_type exceeds 30 character limit") {
+	if !strings.Contains(err.Error(), "type must be at most 30 characters") {
 		t.Errorf("unexpected error: %v", err)
 	}
 }

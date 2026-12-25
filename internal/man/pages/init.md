@@ -19,6 +19,7 @@ tkt init [flags]
 - Creates a `.tkt/` directory in the target directory.
 - Running `tkt init` in a directory that already has `.tkt/` will error.
 - When `--name` is omitted the project name defaults to the basename of the directory.
+- `.tkt/config.json` holds `monitor_interval`, the seconds between refreshes of the live views (`board`, `lanes`, `timeline`); 0 means 3.
 
 ## Examples
 

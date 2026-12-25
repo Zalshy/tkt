@@ -111,7 +111,7 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 		// Load the ticket to capture the from-state before Execute.
 		t, err := ticket.GetByID(ticketID, database)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
+			errs = append(errs, idError(ticketID, err))
 			continue
 		}
 
@@ -120,7 +120,7 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 		if advanceDryRun || advanceExplain {
 			check, err := state.Check(ticketID, toStatus, sess, database, advanceForce)
 			if err != nil {
-				errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
+				errs = append(errs, idError(ticketID, err))
 				continue
 			}
 			output.WriteAdvanceCheck(out, check, advanceExplain)
@@ -136,14 +136,14 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 				errs = append(errs, fmt.Sprintf("#%s: %s; --force overrides and is recorded", ticketID, errText))
 				continue
 			}
-			errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
+			errs = append(errs, idError(ticketID, err))
 			continue
 		}
 
 		// Success — print the transition output, with the state the ticket is in now.
 		moved, err := ticket.GetByID(ticketID, database)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("#%s: %v", ticketID, err))
+			errs = append(errs, idError(ticketID, err))
 			continue
 		}
 		numericID := strings.TrimPrefix(ticketID, "#")

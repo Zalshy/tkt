@@ -98,7 +98,7 @@ func runNew(cmd *cobra.Command, args []string) error {
 
 	t, err := ticket.Create(args[0], description, newTier, sess, database, newMainType, newAttention)
 	if err != nil {
-		return fmt.Errorf("new: create: %w", err)
+		return fmt.Errorf("new: %w", err)
 	}
 
 	if len(depIDs) > 0 {

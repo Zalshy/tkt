@@ -89,7 +89,7 @@ func runLog(cmd *cobra.Command, args []string) error {
 
 		t, err := ticket.GetByID(rawID, database)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", rawID, err))
+			errs = append(errs, idError(rawID, err))
 			continue
 		}
 
@@ -100,9 +100,9 @@ func runLog(cmd *cobra.Command, args []string) error {
 		}
 
 		// Build output line with thousands separators.
-		parts := []string{output.FormatIntComma(entry.Tokens) + " tokens"}
+		parts := []string{output.FormatIntComma(entry.Tokens) + " " + output.Plural(int(entry.Tokens), "token", "tokens")}
 		if logTools > 0 {
-			parts = append(parts, fmt.Sprintf("%s tools", output.FormatIntComma(logTools)))
+			parts = append(parts, output.FormatIntComma(logTools)+" "+output.Plural(int(logTools), "tool", "tools"))
 		}
 		if logDuration > 0 {
 			parts = append(parts, fmt.Sprintf("%ds", logDuration))
@@ -117,7 +117,7 @@ func runLog(cmd *cobra.Command, args []string) error {
 	}
 
 	if len(errs) > 0 {
-		return fmt.Errorf("log: %d error(s):\n  %s", len(errs), strings.Join(errs, "\n  "))
+		return fmt.Errorf("log: %d %s:\n  %s", len(errs), output.Plural(len(errs), "error", "errors"), strings.Join(errs, "\n  "))
 	}
 	return nil
 }

@@ -19,7 +19,7 @@ tkt depends <id> [flags]
 
 - Exactly one of `--on` or `--remove` must be provided; using both is an error.
 - A ticket with unresolved dependencies will not appear in `tkt list --ready` output.
-- Dependencies are resolved when the depended-on ticket reaches VERIFIED.
+- Dependencies are resolved when the depended-on ticket reaches VERIFIED; `tkt batch` also counts a CANCELED one as resolved.
 - `--on` accepts multiple IDs separated by commas with no spaces (e.g. `5,7,12`).
 
 ## Examples

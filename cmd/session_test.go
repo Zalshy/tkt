@@ -140,7 +140,7 @@ func TestSession_CreateImplementer(t *testing.T) {
 }
 
 // TestSession_CreateInvalidRole verifies that an unrecognised role returns an
-// error containing "invalid role".
+// error containing "does not exist".
 func TestSession_CreateInvalidRole(t *testing.T) {
 	dir := t.TempDir()
 	if err := runInitInDir(t, dir); err != nil {
@@ -151,8 +151,8 @@ func TestSession_CreateInvalidRole(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for invalid role, got nil")
 	}
-	if !strings.Contains(err.Error(), "invalid role") {
-		t.Errorf("error should mention 'invalid role', got: %v", err)
+	if !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("error should mention 'does not exist', got: %v", err)
 	}
 }
 
@@ -370,8 +370,8 @@ func TestSession_InvalidName(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for invalid name, got nil")
 	}
-	if !strings.Contains(err.Error(), "invalid name") {
-		t.Errorf("error = %q, want it to mention 'invalid name'", err.Error())
+	if !strings.Contains(err.Error(), "is invalid") {
+		t.Errorf("error = %q, want it to mention 'is invalid'", err.Error())
 	}
 }
 

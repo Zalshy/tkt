@@ -65,6 +65,9 @@ func runPlan(cmd *cobra.Command, args []string) error {
 	}
 
 	if t.Status != models.StatusPlanning {
+		if t.Status == models.StatusTodo {
+			return fmt.Errorf("ticket #%d is in TODO: a plan is written in PLANNING. Run: tkt advance %d --to PLANNING --note \"<why>\"", t.ID, t.ID)
+		}
 		return fmt.Errorf("cannot edit plan — ticket #%d is in %s state (plan is frozen once approved)", t.ID, t.Status)
 	}
 

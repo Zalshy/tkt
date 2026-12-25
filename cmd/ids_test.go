@@ -48,10 +48,10 @@ func TestParseIDs_DuplicatesSilentlyDropped(t *testing.T) {
 func TestParseIDs_EmptySegmentError(t *testing.T) {
 	_, err := parseIDs("33,,34")
 	if err == nil {
-		t.Fatal("expected error for empty segment, got nil")
+		t.Fatal("expected error for empty ticket id, got nil")
 	}
-	if !strings.Contains(err.Error(), "empty segment") {
-		t.Errorf("expected 'empty segment' in error, got: %v", err)
+	if !strings.Contains(err.Error(), "empty ticket id") {
+		t.Errorf("expected 'empty ticket id' in error, got: %v", err)
 	}
 }
 
@@ -60,7 +60,7 @@ func TestParseIDs_EmptyStringError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for empty string, got nil")
 	}
-	if !strings.Contains(err.Error(), "empty segment") {
-		t.Errorf("expected 'empty segment' in error, got: %v", err)
+	if !strings.Contains(err.Error(), "empty ticket id") {
+		t.Errorf("expected 'empty ticket id' in error, got: %v", err)
 	}
 }

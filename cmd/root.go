@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
@@ -82,6 +83,9 @@ func init() {
 // Callers must return this error from RunE; cobra handles the exit.
 func requireRoot() (string, error) {
 	if rootDir != "" {
+		if info, err := os.Stat(filepath.Join(rootDir, ".tkt")); err != nil || !info.IsDir() {
+			return "", fmt.Errorf("no tkt project in %s. Run: tkt init --dir %s", rootDir, rootDir)
+		}
 		return rootDir, nil
 	}
 	root, err := project.FindRoot()
