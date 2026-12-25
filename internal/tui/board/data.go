@@ -107,8 +107,11 @@ func Load(db *sql.DB, now time.Time) (Data, error) {
 		return Data{}, fmt.Errorf("board.Load: tickets: %w", err)
 	}
 
+	// Ended sessions get deleted, and their role with them: a move to DONE by a
+	// session with no row is taken to be the implementer's.
 	err = query(db, `
-		SELECT l.ticket_id, l.session_name, l.body, l.from_state, l.to_state, l.created_at, COALESCE(r.base_role, '')
+		SELECT l.ticket_id, l.session_name, l.body, l.from_state, l.to_state, l.created_at,
+			CASE WHEN s.name IS NULL AND l.to_state = 'DONE' THEN 'implementer' ELSE COALESCE(r.base_role, '') END
 		FROM ticket_log l
 		LEFT JOIN sessions s ON s.name = l.session_name
 		LEFT JOIN roles r ON r.name = s.role
