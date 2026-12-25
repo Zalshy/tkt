@@ -178,3 +178,29 @@ func TestLoadTokens(t *testing.T) {
 		t.Errorf("tokens today = %d, want 301", d.TokensToday)
 	}
 }
+
+func TestLoadSteps(t *testing.T) {
+	d := load(t,
+		`INSERT INTO tickets (id, title, status, created_by, created_at) VALUES
+			(1, 'sent back', 'IN_PROGRESS', 'arch-1', '2030-05-10 09:00:00')`,
+		`INSERT INTO ticket_log (ticket_id, session_name, kind, body, from_state, to_state, created_at) VALUES
+			(1, 'impl-1', 'transition', 'n', 'TODO', 'PLANNING', '2030-05-10 11:00:00'),
+			(1, 'arch-1', 'transition', 'n', 'PLANNING', 'IN_PROGRESS', '2030-05-10 11:10:00'),
+			(1, 'impl-1', 'transition', 'n', 'IN_PROGRESS', 'DONE', '2030-05-10 11:30:00'),
+			(1, 'arch-1', 'transition', 'n', 'DONE', 'IN_PROGRESS', '2030-05-10 11:45:00')`,
+	)
+	at := func(minute int) time.Time { return now.Add(time.Duration(minute-60) * time.Minute) }
+	want := []Step{
+		{"PLANNING", at(0), at(10)},
+		{"IN_PROGRESS", at(10), at(30)},
+		{"DONE", at(30), at(45)},
+		{"IN_PROGRESS", at(45), at(60)},
+	}
+	got := d.Work[0]
+	equal := slices.EqualFunc(got.Steps, want, func(a, b Step) bool {
+		return a.State == b.State && a.Start.Equal(b.Start) && a.End.Equal(b.End)
+	})
+	if !equal || got.InWork != 45*time.Minute || got.InReview != 15*time.Minute {
+		t.Errorf("steps = %v, work %v, review %v", got.Steps, got.InWork, got.InReview)
+	}
+}

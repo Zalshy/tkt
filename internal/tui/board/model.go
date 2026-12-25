@@ -10,10 +10,10 @@ import (
 
 const frameTime = 90 * time.Millisecond
 
-// Model is the app behind `tkt board` and `tkt lanes`.
+// Model is the app behind `tkt board`, `tkt lanes` and `tkt timeline`.
 type Model struct {
 	db            *sql.DB
-	lanes         bool // show Lanes instead of the board
+	kind          view
 	poll          time.Duration
 	width, height int
 	data          Data
@@ -21,6 +21,15 @@ type Model struct {
 	now           time.Time
 	frame         int
 }
+
+// view is what a Model shows.
+type view int
+
+const (
+	showBoard view = iota
+	showLanes
+	showTimeline
+)
 
 type loadedMsg struct {
 	data Data
@@ -43,7 +52,14 @@ func New(db *sql.DB, cfg *config.ProjectConfig) Model {
 // NewLanes returns Lanes of the project cfg, reading from db.
 func NewLanes(db *sql.DB, cfg *config.ProjectConfig) Model {
 	m := New(db, cfg)
-	m.lanes = true
+	m.kind = showLanes
+	return m
+}
+
+// NewTimeline returns the timeline of the project cfg, reading from db.
+func NewTimeline(db *sql.DB, cfg *config.ProjectConfig) Model {
+	m := New(db, cfg)
+	m.kind = showTimeline
 	return m
 }
 

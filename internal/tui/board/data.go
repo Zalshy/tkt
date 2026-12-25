@@ -1,4 +1,5 @@
-// Package board loads and shows what `tkt board` and `tkt lanes` display.
+// Package board loads and shows what `tkt board`, `tkt lanes` and
+// `tkt timeline` display.
 package board
 
 import (
@@ -45,6 +46,13 @@ type Ticket struct {
 	InWork            time.Duration
 	InReview          time.Duration
 	VerifiedBy        string
+	Steps             []Step // oldest first; the running one ends when loaded
+}
+
+// Step is the time a ticket spent planning, in work or in review.
+type Step struct {
+	State      models.Status
+	Start, End time.Time
 }
 
 // Event is the creation of a ticket or one of its transitions.
@@ -64,13 +72,16 @@ type ticket struct {
 	moved bool
 }
 
-func (t *ticket) spend(state models.Status, d time.Duration) {
+func (t *ticket) spend(state models.Status, from, to time.Time) {
 	switch state {
 	case models.StatusPlanning, models.StatusInProgress:
-		t.InWork += d
+		t.InWork += to.Sub(from)
 	case models.StatusDone:
-		t.InReview += d
+		t.InReview += to.Sub(from)
+	default:
+		return
 	}
+	t.Steps = append(t.Steps, Step{state, from, to})
 }
 
 // Load reads the board from db, with all durations measured up to now.
@@ -122,7 +133,7 @@ func Load(db *sql.DB, now time.Time) (Data, error) {
 		if to == models.StatusVerified {
 			t.VerifiedBy = by
 		}
-		t.spend(from, at.Sub(t.since))
+		t.spend(from, t.since, at)
 		t.since, t.moved = at, true
 		return nil
 	})
@@ -163,7 +174,7 @@ func Load(db *sql.DB, now time.Time) (Data, error) {
 	slices.SortStableFunc(tickets, func(a, b *ticket) int { return b.since.Compare(a.since) })
 	for _, t := range tickets {
 		t.InStep = now.Sub(t.since)
-		t.spend(t.Status, t.InStep)
+		t.spend(t.Status, t.since, now)
 		t.ImplementerTokens = implementerTokens[t.Implementer]
 		switch t.Status {
 		case models.StatusTodo:
