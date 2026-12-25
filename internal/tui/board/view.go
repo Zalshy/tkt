@@ -31,10 +31,12 @@ type screen struct {
 	colors map[string]string
 }
 
-// View draws the board in the layout that fits the window.
+// View draws the board in the layout that fits the window, or Lanes.
 func (m Model) View() string {
 	s := screen{grid: newGrid(m.width, m.height), Model: m, w: m.width, h: m.height, colors: assignColors(m.data.names())}
 	switch {
+	case m.lanes:
+		s.lanesView()
 	case s.w >= fullWidth && s.h >= fullHeight:
 		s.full()
 	case s.w >= compactWidth && s.h >= compactHeight:

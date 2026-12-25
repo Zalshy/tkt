@@ -1,4 +1,4 @@
-// Package board loads and shows what `tkt board` displays.
+// Package board loads and shows what `tkt board` and `tkt lanes` display.
 package board
 
 import (
