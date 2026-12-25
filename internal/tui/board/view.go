@@ -34,7 +34,7 @@ type screen struct {
 
 // View draws the board in the layout that fits the window, Lanes or the timeline.
 func (m Model) View() string {
-	s := screen{grid: newGrid(m.width, m.height), Model: m, w: m.width, h: m.height, colors: assignColors(m.data.names())}
+	s := screen{grid: newGrid(m.width, m.height), Model: m, w: m.width, h: m.height, colors: assignColors(m.data)}
 	switch {
 	case m.kind == showLanes:
 		s.lanesView()
@@ -80,27 +80,8 @@ func (s screen) full() {
 	s.prompt(s.h - 4)
 }
 
-// names lists the sessions that can be seen, to give them colours: the
-// architects first, then those at work, then the history.
-func (d Data) names() (architects, working, past []string) {
-	for _, a := range d.Architects {
-		architects = append(architects, a.Name)
-	}
-	for _, t := range slices.Concat(d.Work, d.Review) {
-		working = append(working, t.Architect, t.Implementer)
-	}
-	for _, t := range d.Verified[:min(len(d.Verified), 8)] {
-		past = append(past, t.Architect, t.Implementer)
-	}
-	for _, e := range d.Log {
-		past = append(past, e.Session)
-	}
-	return architects, working, past
-}
-
-func (s screen) color(name string) string {
-	return cmp.Or(s.colors[name], agentColors[hashColor(name)])
-}
+// color is mid for a ticket that names nobody.
+func (s screen) color(name string) string { return cmp.Or(s.colors[name], mid) }
 
 // col returns where column i starts and how wide it is, between two margins.
 func (s screen) col(i, margin, gap int) (x, w int) {
