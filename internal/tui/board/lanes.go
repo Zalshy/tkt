@@ -151,6 +151,7 @@ func (l *lanesScreen) tickets() {
 	newest := l.data.Verified[:min(len(l.data.Verified), 1)]
 	all := slices.Concat(l.waiting(), l.data.Work, newest) // the last is cut first
 	rows := l.h - 3                                        // between the headings and the bottom line
+	l.agents = l.agentCounts(all)
 	lanes := l.group(all)
 	hidden := 0
 	if l.lines = boxRows*len(all) > rows; l.lines {
@@ -233,18 +234,22 @@ func allIn(tickets []Ticket, q int) bool {
 	return !slices.ContainsFunc(tickets, func(t Ticket) bool { return stage(t) != q })
 }
 
-// agentCount says how many agents the lane has.
-func (l lane) agentCount() string {
-	n := 0
-	for _, a := range l.agents {
-		if a.name != "" {
-			n++
+// agentCounts says how many agents each architect of the tickets has.
+func (s screen) agentCounts(tickets []Ticket) map[string]string {
+	counts := map[string]string{}
+	for _, l := range s.group(tickets) {
+		n := 0
+		for _, a := range l.agents {
+			if a.name != "" {
+				n++
+			}
+		}
+		counts[l.architect] = fmt.Sprintf("%d AGENTS", n)
+		if n == 1 {
+			counts[l.architect] = "1 AGENT"
 		}
 	}
-	if n == 1 {
-		return "1 AGENT"
-	}
-	return fmt.Sprintf("%d AGENTS", n)
+	return counts
 }
 
 func (l *lanesScreen) architect(y int, ln lane) {
@@ -256,7 +261,7 @@ func (l *lanesScreen) architect(y int, ln lane) {
 			review++
 		}
 	}
-	first := ln.agentCount()
+	first := l.agents[ln.architect]
 	second := style{mix(color, .8), fill, false}
 	if review > 0 {
 		second = style{amber, fill, true}

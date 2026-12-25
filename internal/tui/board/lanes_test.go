@@ -105,6 +105,7 @@ func TestLanesView(t *testing.T) {
 		{"older verified", 120, 28, crew(), []string{"IMPL-E", "#6 SIXTH"}, []string{"MORE"}},
 		{"no agent", 90, 24, loose, []string{"2 AGENTS", " #5 "}, []string{"IMPL-A"}},
 		{"one line each", 90, 24, func() Data { d := crew(); d.Work = append(d.Work, d.Work...); return d }(), []string{"█ #2 SECOND", "█ #3 THIRD", "▲ 1M"}, []string{"MORE"}},
+		{"agents of cut tickets", 90, 24, crowded(30), []string{"33 AGENTS", "MORE"}, []string{"IMPL-34"}},
 		{"many, 90x24", 90, 24, many(), []string{"#39 ", "#40 ", "MORE"}, []string{"#101 "}},
 		{"many, 120x28", 120, 28, many(), []string{"#39 ", "#40 ", "MORE"}, nil},
 		{"many, 180x50", 180, 50, many(), []string{"#39 ", "#40 ", "MORE"}, nil},

@@ -2,6 +2,7 @@ package board
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -74,6 +75,8 @@ func TestSmallLanes(t *testing.T) {
 		{name: "no agent, flat", w: 40, h: 9, data: fuller, want: []string{"─────────█ #41 "}},
 		{name: "no agent, tiny", w: 30, h: 8, data: loose, want: []string{"NO AGENT #41"}},
 
+		{name: "agents of cut tickets", w: 40, h: 9, data: crowded(5), want: []string{"8 AGENTS", " MORE"}, not: []string{"IMPL-8"}},
+
 		{name: "many, strip", w: 100, h: 16, data: many(), want: []string{"#39 ", "#40 ", " MORE"}},
 		{name: "many, tree", w: 60, h: 18, data: many(), want: []string{"#39 ", " MORE"}},
 		{name: "many, flat", w: 40, h: 9, data: many(), want: []string{"#39 ", " MORE"}},
@@ -110,12 +113,33 @@ func TestSmallLanes(t *testing.T) {
 			}
 		})
 	}
+}
 
-	for _, d := range []Data{{}, shop(), many(), loose} {
+// crowded is shop with n more agents for its first architect.
+func crowded(n int) Data {
+	d := shop()
+	for i := range n {
+		t := d.Work[0]
+		t.ID, t.Implementer = int64(50+i), fmt.Sprint("impl-", 5+i)
+		d.Work = append(d.Work, t)
+	}
+	return d
+}
+
+// No size from 1x1 may panic.
+func TestSmallLanesSizes(t *testing.T) {
+	loose := shop()
+	loose.Work[0].Implementer = ""
+	for name, d := range map[string]Data{"empty": {}, "shop": shop(), "many": many(), "no agent": loose} {
+		loaded, _ := NewLanes(nil, &config.ProjectConfig{}).Update(loadedMsg{data: d})
 		for w := 1; w <= 110; w++ {
-			for h := 1; h <= 26; h++ {
-				renderLanes(w, h, d) // must not panic
-			}
+			t.Run(fmt.Sprint(name, " ", w), func(t *testing.T) {
+				t.Parallel()
+				for h := 1; h <= 26; h++ {
+					m, _ := loaded.Update(tea.WindowSizeMsg{Width: w, Height: h})
+					m.View()
+				}
+			})
 		}
 	}
 }

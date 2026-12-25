@@ -19,6 +19,7 @@ func (s screen) smallLanes() {
 	open := slices.Concat(s.waiting(), s.data.Work)
 	all := slices.Concat(open, s.data.Verified[:min(len(s.data.Verified), 1)]) // the last is cut first
 	bottom := s.h                                                              // the first row the lanes may not use
+	s.agents = s.agentCounts(all)
 	if s.err != nil {
 		bottom--
 	}
@@ -163,7 +164,7 @@ func (s screen) strip(all []Ticket, open int) {
 func (s screen) bar(y int, ln lane) {
 	color := s.color(ln.architect)
 	fill := mix(color, .2)
-	count := ln.agentCount()
+	count := s.agents[ln.architect]
 	s.put(1, y, "█"+strings.Repeat(" ", s.w-3), style{color, fill, false})
 	s.put(3, y, clip(strings.ToUpper(ln.architect), s.w-6-len(count)), style{color, fill, true})
 	s.right(s.w-2, y, count, style{fg: mix(color, .8), bg: fill})
