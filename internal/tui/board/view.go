@@ -29,6 +29,7 @@ type screen struct {
 	Model
 	w, h   int
 	colors map[string]string
+	agents map[string]string // Lanes: "N AGENTS" by architect, before any ticket is cut
 }
 
 // View draws the board in the layout that fits the window, or Lanes.

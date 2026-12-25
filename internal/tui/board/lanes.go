@@ -102,10 +102,7 @@ func linesHeight(lanes []lane) int {
 // lanesView draws who works on what, from left to right.
 func (s screen) lanesView() {
 	if s.w < lanesWidth || s.h < lanesHeight {
-		for i, line := range []string{"WINDOW TOO SMALL", fmt.Sprintf("LANES NEEDS %d X %d", lanesWidth, lanesHeight)} {
-			line = clip(line, s.w)
-			s.put((s.w-width(line))/2, s.h/2-1+i, line, style{fg: amber, bold: i == 0})
-		}
+		s.smallLanes()
 		return
 	}
 	l := &lanesScreen{screen: s, iw: 13, wires: wires{cells: map[point]wireCell{}}}
@@ -116,25 +113,31 @@ func (s screen) lanesView() {
 	l.rx = l.ix + l.iw + 5
 	l.rw = s.w - 1 - l.rx
 	l.bw = max(30, min(l.rw-14, int(math.Round(float64(l.rw)*.56))))
-	l.header()
+	l.header(architectWidth, 1)
 	l.tickets()
 	l.wires.draw(l.grid)
+	l.footer()
+}
 
+// footer is the bottom line: what needs attention and the queue.
+func (s screen) footer() {
 	queue := fmt.Sprintf("%d IN QUEUE", len(s.data.Queue))
 	s.status(1, s.h-1, s.w-len(queue)-8)
 	s.right(s.w-1, s.h-1, queue, style{fg: mid})
 }
 
-func (l *lanesScreen) header() {
+// header draws the counts and the column titles over architects aw wide, the
+// agents' title gap cells into its column.
+func (l *lanesScreen) header(aw, gap int) {
 	l.put(1, 0, "TKT // LANES", style{fg: green, bold: true})
 	l.right(l.w-1, 0, l.now.Format("15:04"), style{fg: mid})
 	l.counts(0, 3, l.stats())
 	rule := func(x, w int) { l.put(x, 1, strings.Repeat("─", w), style{fg: dim}) }
-	rule(1, architectWidth)
+	rule(1, aw)
 	rule(l.ix, l.iw)
 	rule(l.rx, l.rw)
 	l.put(2, 1, " ARCHITECTS ", style{fg: mid})
-	l.put(l.ix+1, 1, " AGENTS ", style{fg: mid})
+	l.put(l.ix+gap, 1, " AGENTS ", style{fg: mid})
 	l.put(l.rx+1, 1, " WORK ", style{fg: green, bold: true})
 	l.put(l.rx+(l.rw-8)/2, 1, " REVIEW ", style{fg: amber, bold: true})
 	l.right(l.rx+l.rw-1, 1, " VERIFIED ", style{fg: green, bold: true})
@@ -148,6 +151,7 @@ func (l *lanesScreen) tickets() {
 	newest := l.data.Verified[:min(len(l.data.Verified), 1)]
 	all := slices.Concat(l.waiting(), l.data.Work, newest) // the last is cut first
 	rows := l.h - 3                                        // between the headings and the bottom line
+	l.agents = l.agentCounts(all)
 	lanes := l.group(all)
 	hidden := 0
 	if l.lines = boxRows*len(all) > rows; l.lines {
@@ -221,8 +225,8 @@ func (l *lanesScreen) tickets() {
 
 	if hidden > 0 {
 		l.put(l.rx+2, l.h-2, fmt.Sprintf("+%d MORE", hidden), style{fg: mid})
-	} else if len(l.data.Verified) > 1 {
-		l.older(y, l.data.Verified[1:])
+	} else if len(l.data.Verified) > 1 && l.h-1-y >= 4 {
+		l.older(y, l.data.Verified[1:], 1)
 	}
 }
 
@@ -230,24 +234,34 @@ func allIn(tickets []Ticket, q int) bool {
 	return !slices.ContainsFunc(tickets, func(t Ticket) bool { return stage(t) != q })
 }
 
+// agentCounts says how many agents each architect of the tickets has.
+func (s screen) agentCounts(tickets []Ticket) map[string]string {
+	counts := map[string]string{}
+	for _, l := range s.group(tickets) {
+		n := 0
+		for _, a := range l.agents {
+			if a.name != "" {
+				n++
+			}
+		}
+		counts[l.architect] = fmt.Sprintf("%d AGENTS", n)
+		if n == 1 {
+			counts[l.architect] = "1 AGENT"
+		}
+	}
+	return counts
+}
+
 func (l *lanesScreen) architect(y int, ln lane) {
 	color := l.color(ln.architect)
 	fill := mix(color, .2)
-	agents, review := 0, 0
-	for _, a := range ln.agents {
-		if a.name != "" {
-			agents++
-		}
-	}
+	review := 0
 	for _, t := range l.data.Review {
 		if t.Architect == ln.architect {
 			review++
 		}
 	}
-	first := fmt.Sprintf("%d AGENTS", agents)
-	if agents == 1 {
-		first = "1 AGENT"
-	}
+	first := l.agents[ln.architect]
 	second := style{mix(color, .8), fill, false}
 	if review > 0 {
 		second = style{amber, fill, true}
@@ -300,13 +314,7 @@ func (l *lanesScreen) ticket(y int, t Ticket, color string) {
 	if !l.lines {
 		row++
 	}
-	if q > 0 {
-		l.put(l.rx, row, strings.Repeat("─", x-l.rx), style{fg: color})
-		if label := " " + age(t.InWork) + " "; x-l.rx >= len(label)+2 {
-			l.put(l.rx+(x-l.rx-len(label))/2, row, label, style{fg: mix(color, .9)})
-		}
-	}
-	l.put(x+l.bw, row, strings.Repeat("·", l.rx+l.rw-x-l.bw), style{fg: dim})
+	l.trail(row, t, color)
 
 	fill, border := mix(color, .16), color
 	if q == 1 {
@@ -352,20 +360,31 @@ func (l *lanesScreen) ticket(y int, t Ticket, color string) {
 	}
 }
 
-// older draws a dimmed line for each verified ticket there is room for below
-// the row y, and counts the others.
-func (l *lanesScreen) older(y int, tickets []Ticket) {
-	if l.h-1-y < 4 {
-		return
+// trail draws the line behind a ticket, with the time its work took, and the
+// dots ahead of it.
+func (l *lanesScreen) trail(row int, t Ticket, color string) {
+	x := l.place(stage(t))
+	if stage(t) > 0 {
+		l.put(l.rx, row, strings.Repeat("─", x-l.rx), style{fg: color})
+		if label := " " + age(t.InWork) + " "; x-l.rx >= len(label)+2 {
+			l.put(l.rx+(x-l.rx-len(label))/2, row, label, style{fg: mix(color, .9)})
+		}
 	}
+	l.put(x+l.bw, row, strings.Repeat("·", l.rx+l.rw-x-l.bw), style{fg: dim})
+}
+
+// older draws a dimmed line for each verified ticket there is room for below
+// the row y, and counts the others. The agent and its line keep gap cells off
+// the edges of their columns.
+func (l *lanesScreen) older(y int, tickets []Ticket, gap int) {
 	x := l.place(2)
 	count := min(len(tickets), l.h-2-y)
 	for i, t := range tickets[:count] {
 		row := y + i
 		color := l.color(cmp.Or(t.Implementer, t.Architect))
 		faded, fill := mix(color, .5), mix(color, .07)
-		l.put(l.ix+2, row, clip(strings.ToUpper(t.Implementer), l.iw-2), style{fg: faded})
-		l.put(l.ix+l.iw+1, row, strings.Repeat("─", x-l.ix-l.iw-2), style{fg: mix(color, .3)})
+		l.put(l.ix+1+gap, row, clip(strings.ToUpper(t.Implementer), l.iw-2), style{fg: faded})
+		l.put(l.ix+l.iw+gap, row, strings.Repeat("─", x-l.ix-l.iw-2*gap), style{fg: mix(color, .3)})
 		l.put(x, row, "█"+strings.Repeat(" ", l.bw-1), style{mix(color, .4), fill, false})
 		since := age(t.InStep)
 		at := l.put(x+2, row, fmt.Sprintf("#%d", t.ID), style{faded, fill, true}) + 1
