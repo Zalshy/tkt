@@ -204,3 +204,41 @@ func TestLoadSteps(t *testing.T) {
 		t.Errorf("steps = %v, work %v, review %v", got.Steps, got.InWork, got.InReview)
 	}
 }
+
+func TestLoadImplementerAfterSessionsDeleted(t *testing.T) {
+	rows := []string{
+		`INSERT INTO sessions (id, role, name, created_at, last_active) VALUES
+			('r', 'reviewer', 'rev-1', '2030-05-10 09:00:00', '2030-05-10 09:00:00')`,
+		`INSERT INTO tickets (id, title, status, created_by) VALUES
+			(1, 'verified', 'VERIFIED', 'arch-1'),
+			(2, 'closed by the architect', 'DONE', 'arch-1')`,
+		`INSERT INTO ticket_log (ticket_id, session_name, kind, body, from_state, to_state) VALUES
+			(1, 'impl-1', 'transition', 'n', 'TODO', 'IN_PROGRESS'),
+			(1, 'impl-1', 'transition', 'n', 'IN_PROGRESS', 'DONE'),
+			(1, 'rev-1', 'transition', 'n', 'DONE', 'VERIFIED'),
+			(2, 'arch-1', 'transition', 'n', 'IN_PROGRESS', 'DONE')`,
+		`INSERT INTO ticket_usage (ticket_id, session_name, tokens, done_for, created_at) VALUES
+			(1, 'impl-1', 20, 'implementer', '2030-05-10 09:00:00')`,
+	}
+	for _, tc := range []struct {
+		name   string
+		delete []string
+	}{
+		{"sessions kept", nil},
+		{"sessions deleted", []string{`DELETE FROM sessions WHERE name IN ('impl-1', 'rev-1')`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := load(t, slices.Concat(rows, tc.delete)...)
+			got := map[int64]Ticket{}
+			for _, tk := range slices.Concat(d.Review, d.Verified) {
+				got[tk.ID] = tk
+			}
+			if tk := got[1]; tk.Implementer != "impl-1" || tk.ImplementerTokens != 20 {
+				t.Errorf("ticket 1 implementer = %q with %d tokens, want impl-1 with 20", tk.Implementer, tk.ImplementerTokens)
+			}
+			if tk, ok := got[2]; !ok || tk.Implementer != "" {
+				t.Errorf("ticket 2 found = %v, implementer = %q, want none", ok, tk.Implementer)
+			}
+		})
+	}
+}
