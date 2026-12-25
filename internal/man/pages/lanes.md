@@ -17,7 +17,7 @@ more verified tickets.
 | Architects | The architects of the tickets shown, with their agents and tickets to review |
 | Agents | One box per implementer, with its tokens; a ticket without one hangs on its architect |
 | Tickets | Work, Review and the newest verified ticket; the line behind one is its time in work |
-| Wires | Dots travel while work goes on; dashed amber means waiting for review |
+| Wires | Dotted, in the agent's colour; dashed amber means waiting for review |
 | Below | Older verified tickets, when there is room |
 | Bottom line | The ticket that has waited longest for review, and the queue length |
 

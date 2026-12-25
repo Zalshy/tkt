@@ -1,14 +1,10 @@
 package board
 
-import (
-	"math"
-	"slices"
-)
+import "math"
 
-// wires collects Braille dots, 2 x 4 to a cell, and the dots that travel on them.
+// wires collects Braille dots, 2 x 4 to a cell.
 type wires struct {
 	cells map[point]wireCell
-	marks []point // the cells of the travelling dots
 }
 
 type point struct{ x, y int }
@@ -55,29 +51,11 @@ func (w *wires) add(f curve, color string, dashed bool, offset float64) {
 	}
 }
 
-// mark puts a travelling dot at t along f.
-func (w *wires) mark(f curve, t float64) {
-	x, y := f(t)
-	w.marks = append(w.marks, point{int(x / 2), int(y / 4)})
-}
-
 // draw puts the wires into the empty cells of g.
 func (w *wires) draw(g grid) {
-	free := func(p point, over ...string) bool {
-		return p.y >= 0 && p.y < len(g) && p.x >= 0 && p.x < len(g[p.y]) && g[p.y][p.x].bg == "" && slices.Contains(over, g[p.y][p.x].ch)
-	}
 	for p, c := range w.cells {
-		if free(p, " ") {
+		if p.y >= 0 && p.y < len(g) && p.x >= 0 && p.x < len(g[p.y]) && g[p.y][p.x].ch == " " && g[p.y][p.x].bg == "" {
 			g.put(p.x, p.y, string(0x2800+c.bits), style{fg: c.color})
-		}
-	}
-	for _, p := range w.marks {
-		var under string
-		if c, ok := w.cells[p]; ok {
-			under = string(0x2800 + c.bits)
-		}
-		if free(p, " ", "─", "·", under) {
-			g.put(p.x, p.y, "●", style{fg: text})
 		}
 	}
 }

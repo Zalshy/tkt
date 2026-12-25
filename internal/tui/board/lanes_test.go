@@ -50,6 +50,15 @@ func many() Data {
 	return d
 }
 
+// named has one-line agents, with a name that fits beside its tokens and one
+// that only fits without them.
+func named() Data {
+	d := many()
+	d.Review[0].Implementer, d.Review[0].ImplementerTokens = "impl-41", 110_000
+	d.Review[1].Implementer, d.Review[1].ImplementerTokens = "impl-123456", 80_000
+	return d
+}
+
 // at returns the row and column of the first s, or -1.
 func at(lines []string, s string) (row, col int) {
 	for row, line := range lines {
@@ -99,6 +108,7 @@ func TestLanesView(t *testing.T) {
 		{"many, 90x24", 90, 24, many(), []string{"#39 ", "#40 ", "MORE"}, []string{"#101 "}},
 		{"many, 120x28", 120, 28, many(), []string{"#39 ", "#40 ", "MORE"}, nil},
 		{"many, 180x50", 180, 50, many(), []string{"#39 ", "#40 ", "MORE"}, nil},
+		{"agent names", 90, 24, named(), []string{"█IMPL-41 110K", "█IMPL-123456 "}, []string{"80K"}},
 		{"empty", 90, 24, Data{}, []string{"TKT // LANES", "NOTHING NEEDS ATTENTION"}, []string{"MORE"}},
 		{"too narrow", 89, 40, crew(), []string{"WINDOW TOO SMALL", "90 X 24"}, []string{"#1"}},
 		{"too low", 200, 23, crew(), []string{"WINDOW TOO SMALL"}, []string{"#1"}},

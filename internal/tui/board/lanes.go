@@ -157,7 +157,7 @@ func (l *lanesScreen) tickets() {
 		}
 	}
 
-	y, i := 2, 0
+	y := 2
 	for _, ln := range lanes {
 		n := ln.count()
 		height, top := boxRows*n, y
@@ -188,19 +188,11 @@ func (l *lanesScreen) tickets() {
 				l.agent(agentY, a, color)
 				toX, toY = from(l.ix-1, agentY+mid)
 				wire := bezier(ax, ay, toX, toY)
-				phase := float64(l.frame%48) / 48
-				review := allIn(a.tickets, 1)
-				if review {
+				if allIn(a.tickets, 1) {
+					phase := float64(l.frame%48) / 48
 					l.wires.add(wire, amber, true, 16*phase)
 				} else {
 					l.wires.add(wire, color, false, 0)
-				}
-				if !allIn(a.tickets, 2) {
-					at := math.Mod(phase+float64(agentY)*.09, 1)
-					if review {
-						at = 1 - math.Mod(phase+float64(agentY)*.09, 1)
-					}
-					l.wires.mark(wire, at)
 				}
 			}
 			for k, t := range a.tickets {
@@ -218,11 +210,7 @@ func (l *lanesScreen) tickets() {
 					wire = bezier(joinX, joinY, endX, endY)
 				}
 				l.wires.add(wire, color, false, 0)
-				if stage(t) == 0 {
-					l.wires.mark(wire, math.Mod(float64(l.frame%48)/48+float64(i)*.3, 1))
-				}
 				l.ticket(ty, t, color)
-				i++
 			}
 		}
 		y += height
