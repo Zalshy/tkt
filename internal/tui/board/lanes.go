@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/zalshy/tkt/internal/models"
 )
@@ -146,11 +147,20 @@ func (l *lanesScreen) header(aw, gap int) {
 // place is where ticket column q starts.
 func (l *lanesScreen) place(q int) int { return l.rx + q*(l.rw-l.bw)/2 }
 
-// tickets draws the lanes, and below them the older verified tickets.
+// recent is the tickets verified less than an hour ago, newest first, at most 3.
+func (s screen) recent() []Ticket {
+	n := 0
+	for n < min(len(s.data.Verified), 3) && s.data.Verified[n].InStep < time.Hour {
+		n++
+	}
+	return s.data.Verified[:n]
+}
+
+// tickets draws the lanes of the open tickets, and below them the recent ones
+// and the start of the queue.
 func (l *lanesScreen) tickets() {
-	newest := l.data.Verified[:min(len(l.data.Verified), 1)]
-	all := slices.Concat(l.waiting(), l.data.Work, newest) // the last is cut first
-	rows := l.h - 3                                        // between the headings and the bottom line
+	all := slices.Concat(l.waiting(), l.data.Work) // the last is cut first
+	rows := l.h - 3                                // between the headings and the bottom line
 	l.agents = l.agentCounts(all)
 	lanes := l.group(all)
 	hidden := 0
@@ -225,8 +235,23 @@ func (l *lanesScreen) tickets() {
 
 	if hidden > 0 {
 		l.put(l.rx+2, l.h-2, fmt.Sprintf("+%d MORE", hidden), style{fg: mid})
-	} else if len(l.data.Verified) > 1 && l.h-1-y >= 4 {
-		l.older(y, l.data.Verified[1:], 1)
+		return
+	}
+	recent := l.recent()
+	recent = recent[:max(0, min(len(recent), l.h-2-y))]
+	l.older(y, recent)
+	l.next(y + len(recent))
+}
+
+// next draws a line for each of the first 3 queued tickets there is room for,
+// from the row y.
+func (l *lanesScreen) next(y int) {
+	for i, t := range l.data.Queue[:max(0, min(len(l.data.Queue), 3, l.h-2-y))] {
+		if i == 0 {
+			l.put(l.ix+1, y, "NEXT", style{fg: mid, bold: true})
+		}
+		at := l.put(l.rx, y+i, fmt.Sprintf("#%d", t.ID), style{fg: green}) + 1
+		l.put(at, y+i, clip(strings.ToUpper(t.Title), l.rx+l.rw-at), style{fg: mid})
 	}
 }
 
@@ -234,13 +259,14 @@ func allIn(tickets []Ticket, q int) bool {
 	return !slices.ContainsFunc(tickets, func(t Ticket) bool { return stage(t) != q })
 }
 
-// agentCounts says how many agents each architect of the tickets has.
+// agentCounts says how many agents with an open ticket each architect of the
+// tickets has.
 func (s screen) agentCounts(tickets []Ticket) map[string]string {
 	counts := map[string]string{}
 	for _, l := range s.group(tickets) {
 		n := 0
 		for _, a := range l.agents {
-			if a.name != "" {
+			if a.name != "" && slices.ContainsFunc(a.tickets, func(t Ticket) bool { return stage(t) < 2 }) {
 				n++
 			}
 		}
@@ -373,25 +399,19 @@ func (l *lanesScreen) trail(row int, t Ticket, color string) {
 	l.put(x+l.bw, row, strings.Repeat("·", l.rx+l.rw-x-l.bw), style{fg: dim})
 }
 
-// older draws a dimmed line for each verified ticket there is room for below
-// the row y, and counts the others. The agent and its line keep gap cells off
-// the edges of their columns.
-func (l *lanesScreen) older(y int, tickets []Ticket, gap int) {
+// older draws a dimmed line for each verified ticket from the row y.
+func (l *lanesScreen) older(y int, tickets []Ticket) {
 	x := l.place(2)
-	count := min(len(tickets), l.h-2-y)
-	for i, t := range tickets[:count] {
+	for i, t := range tickets {
 		row := y + i
 		color := l.color(cmp.Or(t.Implementer, t.Architect))
 		faded, fill := mix(color, .5), mix(color, .07)
-		l.put(l.ix+1+gap, row, clip(strings.ToUpper(t.Implementer), l.iw-2), style{fg: faded})
-		l.put(l.ix+l.iw+gap, row, strings.Repeat("─", x-l.ix-l.iw-2*gap), style{fg: mix(color, .3)})
+		l.put(l.ix+2, row, clip(strings.ToUpper(t.Implementer), l.iw-2), style{fg: faded})
+		l.put(l.ix+l.iw+1, row, strings.Repeat("─", x-l.ix-l.iw-2), style{fg: mix(color, .3)})
 		l.put(x, row, "█"+strings.Repeat(" ", l.bw-1), style{mix(color, .4), fill, false})
 		since := age(t.InStep)
 		at := l.put(x+2, row, fmt.Sprintf("#%d", t.ID), style{faded, fill, true}) + 1
 		l.put(at, row, clip(strings.ToUpper(t.Title), x+l.bw-2-len(since)-at), style{fg: mix(text, .55), bg: fill})
 		l.right(x+l.bw-1, row, since, style{fg: faded, bg: fill})
-	}
-	if count < len(tickets) {
-		l.put(x+2, l.h-2, fmt.Sprintf("+%d MORE", len(tickets)-count), style{fg: mid})
 	}
 }

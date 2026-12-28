@@ -78,11 +78,11 @@ func TestLanesPlaces(t *testing.T) {
 		// Agents from left to right, then by ticket; boxes are four rows.
 		{" #2 ", 2, 44}, {" #4 ", 6, 44}, {" #5 ", 10, 44},
 		{" #1 ", 14, 52}, // review is in the middle
-		{" #3 ", 18, 61}, // verified is right
+		{" #3 ", 18, 60}, // recent ones are lines, on the right
 		{" IMPL-B ", 4, 25}, {" IMPL-A ", 10, 25}, {" IMPL-C ", 14, 25}, {" IMPL-D ", 18, 25},
-		{" ARCH-1 ", 8, 2}, {" ARCH-2 ", 18, 2},
+		{" ARCH-1 ", 8, 2}, {" ARCH-2 ", -1, -1},
 		{"ARCH-IDLE", -1, -1},
-		{"SIXTH", -1, -1}, // no room below
+		{"SIXTH", 19, 64},
 		{" 22M ", 15, 43},
 	}
 	for _, tt := range tests {
@@ -101,14 +101,14 @@ func TestLanesView(t *testing.T) {
 		data      Data
 		want, not []string
 	}{
-		{"90x24", 90, 24, crew(), []string{"2 TICKETS", "3 AGENTS", "1 TO REVIEW", "▲ ARCH-1 TO VERIFY", "PLANNING", "REVIEW 6M", "#1 AWAITS REVIEW", "0 IN QUEUE"}, []string{"#6"}},
-		{"older verified", 120, 28, crew(), []string{"IMPL-E", "#6 SIXTH"}, []string{"MORE"}},
+		{"90x24", 90, 24, crew(), []string{"2 TICKETS", "3 AGENTS", "1 TO REVIEW", "▲ ARCH-1 TO VERIFY", "PLANNING", "#1 AWAITS REVIEW", "0 IN QUEUE"}, []string{"REVIEW 6M", "NEXT"}},
+		{"recent", 120, 28, crew(), []string{"IMPL-E", "#6 SIXTH"}, []string{"MORE"}},
 		{"no agent", 90, 24, loose, []string{"2 AGENTS", " #5 "}, []string{"IMPL-A"}},
 		{"one line each", 90, 24, func() Data { d := crew(); d.Work = append(d.Work, d.Work...); return d }(), []string{"█ #2 SECOND", "█ #3 THIRD", "▲ 1M"}, []string{"MORE"}},
 		{"agents of cut tickets", 90, 24, crowded(30), []string{"33 AGENTS", "MORE"}, []string{"IMPL-34"}},
 		{"many, 90x24", 90, 24, many(), []string{"#39 ", "#40 ", "MORE"}, []string{"#101 "}},
 		{"many, 120x28", 120, 28, many(), []string{"#39 ", "#40 ", "MORE"}, nil},
-		{"many, 180x50", 180, 50, many(), []string{"#39 ", "#40 ", "MORE"}, nil},
+		{"many, 180x50", 180, 50, many(), []string{"#39 ", "#40 "}, []string{"MORE"}},
 		{"agent names", 90, 24, named(), []string{"█IMPL-41 110K", "█IMPL-123456 "}, []string{"80K"}},
 		{"empty", 90, 24, Data{}, []string{"TKT // LANES", "NOTHING NEEDS ATTENTION"}, []string{"MORE"}},
 		{"one cell", 1, 1, many(), nil, nil},
@@ -126,6 +126,71 @@ func TestLanesView(t *testing.T) {
 				}
 			}
 			view := strings.Join(lines, "\n")
+			for _, s := range tt.want {
+				if !strings.Contains(view, s) {
+					t.Errorf("no %q in\n%s", s, view)
+				}
+			}
+			for _, s := range tt.not {
+				if strings.Contains(view, s) {
+					t.Errorf("unwanted %q in\n%s", s, view)
+				}
+			}
+		})
+	}
+}
+
+// The large layout and the small ones take the same recent tickets.
+func TestLanesRecent(t *testing.T) {
+	// done is n tickets verified ago, numbered from 61.
+	done := func(d Data, n int, ago ...time.Duration) Data {
+		d.Verified = nil
+		for i := range n {
+			d.Verified = append(d.Verified, Ticket{ID: int64(61 + i), Title: "done", Status: models.StatusVerified,
+				Architect: "arch-1", InStep: ago[min(i, len(ago)-1)]})
+		}
+		return d
+	}
+	queued := func(n int) Data {
+		d := done(crew(), 1, time.Minute)
+		for i := range n {
+			d.Queue = append(d.Queue, Ticket{ID: int64(71 + i), Title: "later", Status: models.StatusTodo})
+		}
+		return d
+	}
+	taller := queued(4) // a fifth box
+	taller.Work = append(taller.Work, Ticket{ID: 7, Architect: "arch-1", Status: models.StatusInProgress})
+	edge := done(crew(), 2, 59*time.Minute, 61*time.Minute)
+	five := done(crew(), 5, time.Minute)
+	old := done(crew(), 28, 2*time.Hour)
+	// finished has an agent with nothing open, the only one of its architect.
+	finished := done(crew(), 1, time.Minute)
+	finished.Verified[0].Architect, finished.Verified[0].Implementer = "arch-2", "impl-z"
+	tests := []struct {
+		name      string
+		w, h      int
+		data      Data
+		want, not []string
+	}{
+		{"59 and 61 minutes", 90, 30, edge, []string{"#61 "}, []string{"#62"}},
+		{"59 and 61 minutes, strip", 100, 20, edge, []string{"#61 "}, []string{"#62"}},
+		{"3 of 5", 90, 30, five, []string{"#61 ", "#63 "}, []string{"#64", "MORE"}},
+		{"newest of 5, strip", 100, 20, five, []string{"#61 "}, []string{"#62", "MORE"}},
+		{"newest of 5, tree", 60, 18, five, []string{"#61 ", "+4 VERIFIED"}, []string{"#62"}},
+		{"newest of 5, flat", 60, 9, five, []string{"#61 "}, []string{"#62", "MORE"}},
+		{"newest of 5, tiny", 30, 12, five, []string{"#61"}, []string{"#62", "MORE"}},
+		{"finished agent, tree", 60, 24, finished, []string{"3 AGENTS", "IMPL-Z", "0 AGENTS"}, []string{"4 AGENTS"}},
+		{"finished agent, flat", 60, 9, finished, []string{"3 AGENTS"}, []string{"4 AGENTS"}},
+		{"old", 90, 30, old, []string{"VERIFIED 28"}, []string{"#61", "MORE"}},
+		{"old, strip", 100, 20, old, []string{"VERIFIED 28"}, []string{"#61", "MORE"}},
+		{"no queue", 90, 30, queued(0), []string{"#61 "}, []string{"NEXT"}},
+		{"full queue", 90, 30, queued(4), []string{"NEXT", "#71 LATER", "#73 LATER"}, []string{"#74", "MORE"}},
+		{"room for part of the queue", 90, 26, taller, []string{"#61 ", "#71 "}, []string{"#72"}},
+		{"queue goes before recent", 90, 25, taller, []string{"#61 "}, []string{"NEXT"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			view := strings.Join(renderLanes(tt.w, tt.h, tt.data), "\n")
 			for _, s := range tt.want {
 				if !strings.Contains(view, s) {
 					t.Errorf("no %q in\n%s", s, view)
