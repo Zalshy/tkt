@@ -17,8 +17,9 @@ const (
 // smallLanes draws Lanes in a window too small for its boxes.
 func (s screen) smallLanes() {
 	open := slices.Concat(s.waiting(), s.data.Work)
-	all := slices.Concat(open, s.recent()) // the last is cut first
-	bottom := s.h                          // the first row the lanes may not use
+	recent := s.recent()
+	all := slices.Concat(open, recent[:min(len(recent), 1)]) // the last is cut first
+	bottom := s.h                                            // the first row the lanes may not use
 	s.agents = s.agentCounts(all)
 	if s.err != nil {
 		bottom--

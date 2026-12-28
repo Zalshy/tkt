@@ -33,7 +33,9 @@ show in the counts.
 
 ## Small windows
 
-The first line that fits the window applies.
+The first line that fits the window applies. Small windows show only the newest recent ticket. As in
+large ones, `N AGENTS` counts the agents with an open ticket. The tree's `+N VERIFIED` counts the
+verified tickets not drawn.
 
 | Window | Shows |
 |---|---|

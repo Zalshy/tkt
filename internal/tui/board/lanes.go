@@ -259,13 +259,14 @@ func allIn(tickets []Ticket, q int) bool {
 	return !slices.ContainsFunc(tickets, func(t Ticket) bool { return stage(t) != q })
 }
 
-// agentCounts says how many agents each architect of the tickets has.
+// agentCounts says how many agents with an open ticket each architect of the
+// tickets has.
 func (s screen) agentCounts(tickets []Ticket) map[string]string {
 	counts := map[string]string{}
 	for _, l := range s.group(tickets) {
 		n := 0
 		for _, a := range l.agents {
-			if a.name != "" {
+			if a.name != "" && slices.ContainsFunc(a.tickets, func(t Ticket) bool { return stage(t) < 2 }) {
 				n++
 			}
 		}

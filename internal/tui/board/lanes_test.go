@@ -163,6 +163,9 @@ func TestLanesRecent(t *testing.T) {
 	edge := done(crew(), 2, 59*time.Minute, 61*time.Minute)
 	five := done(crew(), 5, time.Minute)
 	old := done(crew(), 28, 2*time.Hour)
+	// finished has an agent with nothing open, the only one of its architect.
+	finished := done(crew(), 1, time.Minute)
+	finished.Verified[0].Architect, finished.Verified[0].Implementer = "arch-2", "impl-z"
 	tests := []struct {
 		name      string
 		w, h      int
@@ -172,7 +175,12 @@ func TestLanesRecent(t *testing.T) {
 		{"59 and 61 minutes", 90, 30, edge, []string{"#61 "}, []string{"#62"}},
 		{"59 and 61 minutes, strip", 100, 20, edge, []string{"#61 "}, []string{"#62"}},
 		{"3 of 5", 90, 30, five, []string{"#61 ", "#63 "}, []string{"#64", "MORE"}},
-		{"3 of 5, strip", 100, 20, five, []string{"#61 ", "#63 "}, []string{"#64", "MORE"}},
+		{"newest of 5, strip", 100, 20, five, []string{"#61 "}, []string{"#62", "MORE"}},
+		{"newest of 5, tree", 60, 18, five, []string{"#61 ", "+4 VERIFIED"}, []string{"#62"}},
+		{"newest of 5, flat", 60, 9, five, []string{"#61 "}, []string{"#62", "MORE"}},
+		{"newest of 5, tiny", 30, 12, five, []string{"#61"}, []string{"#62", "MORE"}},
+		{"finished agent, tree", 60, 24, finished, []string{"3 AGENTS", "IMPL-Z", "0 AGENTS"}, []string{"4 AGENTS"}},
+		{"finished agent, flat", 60, 9, finished, []string{"3 AGENTS"}, []string{"4 AGENTS"}},
 		{"old", 90, 30, old, []string{"VERIFIED 28"}, []string{"#61", "MORE"}},
 		{"old, strip", 100, 20, old, []string{"VERIFIED 28"}, []string{"#61", "MORE"}},
 		{"no queue", 90, 30, queued(0), []string{"#61 "}, []string{"NEXT"}},
