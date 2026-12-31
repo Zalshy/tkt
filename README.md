@@ -168,6 +168,13 @@ tkt stats --type feature --verified
 tkt stats --json
 ```
 
+## Upgrading to 0.9.1
+
+- Canceled and archived tickets no longer block the tickets that depend on them.
+- Canceling a ticket names the open tickets that depend on it.
+- Canceled tickets can be archived.
+- The database does not change.
+
 ## Upgrading to 0.9.0
 
 - Lanes and Board: a ticket in work shows its agent's last comment and its age, or `NO NEWS`. It no longer shows a moving bar.
