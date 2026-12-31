@@ -277,7 +277,7 @@ func (s screen) card(x, y, w int, t Ticket, short bool) {
 		s.light(x+4, y+4, tw, mix(agent, .55), inner)
 	case models.StatusInProgress:
 		state("CODING", text)
-		s.light(x+4, y+4, tw, agent, inner)
+		s.news(x+4, y+4, tw, t, inner)
 	case models.StatusDone:
 		state("DONE IN "+age(t.InWork), amber)
 		who := strings.ToUpper(t.Architect) + " "
@@ -293,6 +293,35 @@ func (s screen) card(x, y, w int, t Ticket, short bool) {
 		state("VERIFIED"+by, text)
 		note("WORK "+age(t.InWork)+"   REVIEW "+age(t.InReview), mix(agent, .8))
 	}
+}
+
+// news is what a CODING ticket says: the last comment, with its age and the
+// send-backs beside it, or else that it was sent back or has been silent.
+func news(t Ticket) (line, tail string, st style) {
+	switch {
+	case t.Comment != "":
+		tail = age(t.CommentAge)
+		if t.SentBack > 0 {
+			tail = fmt.Sprintf("↩%d %s", t.SentBack, tail)
+		}
+		return strings.ToUpper(t.Comment), tail, style{fg: text}
+	case t.SentBack > 1:
+		return fmt.Sprintf("SENT BACK %d", t.SentBack), "", style{fg: amber, bold: true}
+	case t.SentBack == 1:
+		return "SENT BACK", "", style{fg: amber, bold: true}
+	}
+	return "NO NEWS " + age(t.InStep), "", style{fg: mid}
+}
+
+// news draws the news of t in the n cells from x.
+func (s screen) news(x, y, n int, t Ticket, bg string) {
+	line, tail, st := news(t)
+	st.bg = bg
+	if tail != "" && width(tail)+2 <= n {
+		s.right(x+n, y, tail, style{fg: mid, bg: bg})
+		n -= width(tail) + 1
+	}
+	s.put(x, y, clip(line, n), st)
 }
 
 // light draws the bar of a working ticket, with a light that runs along it.

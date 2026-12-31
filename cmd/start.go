@@ -83,7 +83,7 @@ func prompt(root string, id int64, status models.Status) string {
 	// Single quotes keep any path one shell word.
 	tkt := fmt.Sprintf("tkt --dir '%s' --session impl-%d", strings.ReplaceAll(root, "'", `'\''`), id)
 	verb := "implement"
-	last := fmt.Sprintf(`The ticket is the plan; if it does not match the code, stop and ask. When done: %s advance %d --note "<what you did>"`, tkt, id)
+	last := fmt.Sprintf(`The ticket is the plan; if it does not match the code, stop and ask. At milestones run: %[1]s comment %[2]d "<one line>". When done: %[1]s advance %[2]d --note "<what you did>"`, tkt, id)
 	if status == models.StatusPlanning {
 		verb = "plan"
 		last = fmt.Sprintf("Write no code. Submit your plan with: %s plan %d --file <plan file>, then stop.", tkt, id)

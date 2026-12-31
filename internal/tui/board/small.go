@@ -59,7 +59,8 @@ func (s screen) ground(x, y, w, rows int, status models.Status, owner, agent str
 		s.put(x, y+j, strings.Repeat(" ", max(0, w)), style{bg: fill})
 		s.put(x, y+j, bar, style{fg: barColor, bg: fill})
 	}
-	if rows == 1 && !review && !verified { // the light runs behind the text
+	coding := s.kind == showBoard && status == models.StatusInProgress // says its news instead
+	if rows == 1 && !review && !verified && !coding {                  // the light runs behind the text
 		head, tint := s.lightHead(w), agent
 		if status == models.StatusPlanning {
 			tint = mix(agent, .6)
@@ -106,12 +107,24 @@ func (s screen) item(x, y, w, rows int, t Ticket) {
 		s.right(x+w-2-width(since), y, chip, style{fg, bg, true})
 		room -= width(chip) + 1
 	}
+	coding := s.kind == showBoard && t.Status == models.StatusInProgress
+	if rows == 1 && coding {
+		line, tail, _ := news(t)
+		if n := min(width(line+" "+tail), room/2); n > 0 {
+			s.news(x+3+len(id)+room-n, y, n, t, fill) // where the title ends
+			room -= n + 1
+		}
+	}
 	s.put(x+3+len(id), y, clip(strings.ToUpper(t.Title), room), titleStyle)
 	if rows == 1 {
 		return
 	}
 
-	end := s.put(x+2, y+1, " "+clip(name, w-6)+" ", style{agent, mix(agent, .26), true}) + 1
+	named := w - 6
+	if coding {
+		named = w / 3 // leaves room for the news
+	}
+	end := s.put(x+2, y+1, " "+clip(name, named)+" ", style{agent, mix(agent, .26), true}) + 1
 	n := x + w - 1 - end
 	switch {
 	case review:
@@ -120,6 +133,8 @@ func (s screen) item(x, y, w, rows int, t Ticket) {
 		s.put(end, y+1, clip("VERIFIED", n), style{fg: mix(color, .6)})
 	case planning:
 		s.light(end, y+1, n, mix(agent, .55), fill)
+	case coding:
+		s.news(end, y+1, n, t, fill)
 	default:
 		s.light(end, y+1, n, agent, fill)
 	}
