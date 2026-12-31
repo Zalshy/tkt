@@ -26,7 +26,7 @@ describes a window of at least 90 x 24; see Small windows for the others.
 
 A dashed border means planning. In the boxes, a `CODING` ticket shows the implementer's last comment,
 `NO NEWS` or `SENT BACK`, as on the [board](board.md); one-line and small layouts do not. In `NEXT`,
-`BLOCKED BY #N` marks a ticket whose dependency is not verified. Each session has the same colour as on the board. When the boxes do
+`BLOCKED BY #N` marks a ticket whose dependency is still open (see `tkt man depends`). Each session has the same colour as on the board. When the boxes do
 not fit, each ticket becomes one line; after that the rest is counted, reviews being cut last.
 When space is short, `NEXT` goes first, then recent tickets, then work.
 

@@ -216,7 +216,7 @@ func Load(db *sql.DB, now time.Time) (Data, error) {
 	err = query(db, `
 		SELECT td.ticket_id, td.depends_on FROM ticket_dependencies td
 		JOIN tickets dep ON dep.id = td.depends_on
-		WHERE dep.status != 'VERIFIED' AND dep.deleted_at IS NULL
+		WHERE dep.status NOT IN ('VERIFIED', 'CANCELED', 'ARCHIVED') AND dep.deleted_at IS NULL
 		ORDER BY td.depends_on`, func(scan func(...any) error) error {
 		var id, on int64
 		if err := scan(&id, &on); err != nil {

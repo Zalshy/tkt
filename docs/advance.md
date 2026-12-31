@@ -41,6 +41,8 @@ tkt advance <id[,id...]> --note "<note>" [flags]
 - `--force` bypasses role, isolation and tier checks but permanently records a violation in the audit log for real transitions. In dry-run/explain mode, it shows force effect without writing.
 - `--to` can target any valid state; use with care since skipping states may violate workflow rules.
 - `TODO`, `PLANNING` and `IN_PROGRESS` tickets can be moved to `CANCELED`; `CANCELED → TODO` reopens one.
+- A canceled ticket can also be archived (`CANCELED → ARCHIVED`).
+- Canceling a ticket lists the open tickets that depend on it directly, so you can check they still make sense. It never refuses. See `tkt man depends` for what blocks.
 
 ## Examples
 

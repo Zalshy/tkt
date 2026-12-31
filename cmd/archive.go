@@ -15,7 +15,7 @@ import (
 
 var archiveCmd = &cobra.Command{
 	Use:   "archive <ticket-id[,id...]>",
-	Short: "Archive one or more VERIFIED tickets",
+	Short: "Archive one or more VERIFIED or CANCELED tickets",
 	Args:  cobra.ExactArgs(1),
 	RunE:  runArchive,
 }

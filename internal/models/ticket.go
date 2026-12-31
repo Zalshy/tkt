@@ -15,6 +15,11 @@ const (
 	StatusArchived   Status = "ARCHIVED"
 )
 
+// Closed reports whether no work is left on a ticket in s. A dependency in a closed state blocks nothing.
+func (s Status) Closed() bool {
+	return s == StatusVerified || s == StatusCanceled || s == StatusArchived
+}
+
 // Ticket maps to the tickets table.
 type Ticket struct {
 	ID             int64

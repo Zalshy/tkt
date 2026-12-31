@@ -151,6 +151,9 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 
 		numericIDInt, _ := strconv.ParseInt(numericID, 10, 64)
 		warnUnresolved(out, numericIDInt, database)
+		if moved.Status == models.StatusCanceled {
+			listOpenDependents(out, numericIDInt, database)
+		}
 	}
 
 	for _, e := range errs {
@@ -171,7 +174,7 @@ func warnUnresolved(w io.Writer, ticketID int64, database *sql.DB) {
 	}
 	var list []string
 	for _, d := range deps {
-		if d.Status != models.StatusVerified {
+		if !d.Status.Closed() {
 			list = append(list, fmt.Sprintf("#%d %s", d.ID, d.Status))
 		}
 	}
@@ -179,4 +182,17 @@ func warnUnresolved(w io.Writer, ticketID int64, database *sql.DB) {
 		fmt.Fprintf(w, "Warning: #%d has %d unresolved %s: %s\n",
 			ticketID, len(list), output.Plural(len(list), "dependency", "dependencies"), strings.Join(list, ", "))
 	}
+}
+
+// listOpenDependents is advisory only: it names the tickets a cancellation may affect.
+func listOpenDependents(w io.Writer, ticketID int64, database *sql.DB) {
+	deps, err := ticket.GetOpenDirectDependents(ticketID, database)
+	if err != nil || len(deps) == 0 {
+		return
+	}
+	list := make([]string, len(deps))
+	for i, id := range deps {
+		list[i] = fmt.Sprintf("#%d", id)
+	}
+	fmt.Fprintf(w, "#%d is canceled. Check that these still make sense without it: %s\n", ticketID, strings.Join(list, ", "))
 }

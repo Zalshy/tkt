@@ -79,8 +79,8 @@ func runBatch(cmd *cobra.Command, args []string) error {
 	}
 
 	for _, e := range edges {
-		// Skip if dep is already resolved (VERIFIED or CANCELED).
-		if e.DepStat == models.StatusVerified || e.DepStat == models.StatusCanceled {
+		// Skip if dep is already resolved (closed).
+		if e.DepStat.Closed() {
 			continue
 		}
 		// Skip if the ticket itself is not in active set.
