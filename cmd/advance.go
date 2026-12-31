@@ -150,7 +150,9 @@ func runAdvance(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(out, "#%s  %s → %s\n", numericID, fromStatus, moved.Status)
 
 		numericIDInt, _ := strconv.ParseInt(numericID, 10, 64)
-		warnUnresolved(out, numericIDInt, database)
+		if !moved.Status.Closed() {
+			warnUnresolved(out, numericIDInt, database)
+		}
 		if moved.Status == models.StatusCanceled {
 			listOpenDependents(out, numericIDInt, database)
 		}

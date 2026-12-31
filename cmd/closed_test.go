@@ -126,6 +126,37 @@ func TestCancelListsOpenDependents(t *testing.T) {
 	}
 }
 
+func TestAdvanceWarnsUnresolvedUnlessClosed(t *testing.T) {
+	tests := []struct {
+		from, to string
+		warns    bool
+	}{
+		{from: "TODO", to: "CANCELED"},
+		{from: "DONE", to: "VERIFIED"},
+		{from: "DONE", to: "IN_PROGRESS", warns: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.to, func(t *testing.T) {
+			dir, id := seedDeps(t, "TODO")
+			database, err := db.Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer database.Close()
+			if _, err := database.Exec(`UPDATE tickets SET status = ? WHERE id = ?`, tc.from, id); err != nil {
+				t.Fatal(err)
+			}
+			out, err := runAdvanceInDir(t, dir, []string{id}, func() { advanceTo, advanceNote, advanceForce = tc.to, "note", true })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(out, "unresolved"); got != tc.warns || !strings.Contains(out, "→ "+tc.to) {
+				t.Errorf("warns = %v:\n%s", got, out)
+			}
+		})
+	}
+}
+
 func TestReopenedTicketBlocksAgain(t *testing.T) {
 	dir, _ := seedDeps(t, "CANCELED")
 	if _, err := runAdvanceInDir(t, dir, []string{"1"}, func() { advanceTo, advanceNote = "TODO", "reopen" }); err != nil {
