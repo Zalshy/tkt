@@ -34,6 +34,7 @@ var transitions = []Transition{
 	{models.StatusDone, models.StatusInProgress, []models.Role{models.RoleArchitect}, false},
 	{models.StatusVerified, models.StatusArchived, nil, false},
 	{models.StatusCanceled, models.StatusTodo, nil, false},
+	{models.StatusCanceled, models.StatusArchived, nil, false},
 }
 
 // ForceWarning is returned (instead of a hard error) when force==true and one or more

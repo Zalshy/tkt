@@ -143,7 +143,7 @@ func List(opts ListOptions, db *sql.DB) (ListResult, error) {
         FROM ticket_dependencies td
         JOIN tickets dep ON dep.id = td.depends_on
         WHERE td.ticket_id = t.id
-          AND dep.status != 'VERIFIED'
+          AND dep.status NOT IN ('VERIFIED', 'CANCELED', 'ARCHIVED')
           AND dep.deleted_at IS NULL
     )`)
 	}
@@ -321,8 +321,38 @@ ORDER BY d.depth, t.id
 	return tickets, nil
 }
 
+// GetOpenDirectDependents returns the IDs of the open tickets that depend directly on ticketID.
+func GetOpenDirectDependents(ticketID int64, db *sql.DB) ([]int64, error) {
+	rows, err := db.Query(`
+SELECT t.id
+FROM ticket_dependencies td
+JOIN tickets t ON t.id = td.ticket_id
+WHERE td.depends_on = ?
+  AND t.status NOT IN ('VERIFIED', 'CANCELED', 'ARCHIVED')
+  AND t.deleted_at IS NULL
+ORDER BY t.id
+`, ticketID)
+	if err != nil {
+		return nil, fmt.Errorf("ticket.GetOpenDirectDependents: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("ticket.GetOpenDirectDependents: scan: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("ticket.GetOpenDirectDependents: rows: %w", err)
+	}
+	return ids, nil
+}
+
 // IsReady returns true when ticketID has no unresolved dependencies — either it has none
-// at all, or every dependency is VERIFIED. Soft-deleted dependency tickets are treated as
+// at all, or every dependency is closed. Soft-deleted dependency tickets are treated as
 // resolved (orphaned edges are ignored). Returns (false, nil) if the ticket does not exist.
 func IsReady(ticketID int64, db *sql.DB) (bool, error) {
 	var count int
@@ -331,7 +361,7 @@ func IsReady(ticketID int64, db *sql.DB) (bool, error) {
     FROM ticket_dependencies td
     JOIN tickets dep ON dep.id = td.depends_on
     WHERE td.ticket_id = ?
-      AND dep.status != 'VERIFIED'
+      AND dep.status NOT IN ('VERIFIED', 'CANCELED', 'ARCHIVED')
       AND dep.deleted_at IS NULL
 `, ticketID).Scan(&count)
 	if err != nil {
