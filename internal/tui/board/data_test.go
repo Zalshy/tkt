@@ -242,3 +242,62 @@ func TestLoadImplementerAfterSessionsDeleted(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadProgress(t *testing.T) {
+	const (
+		approved = `(1, 'arch-1', 'transition', 'ok', 'PLANNING', 'IN_PROGRESS', '2030-05-10 10:00:00')`
+		done     = `(1, 'impl-1', 'transition', 'done', 'IN_PROGRESS', 'DONE', '2030-05-10 10:30:00')`
+		back     = `(1, 'arch-1', 'transition', 'no', 'DONE', 'IN_PROGRESS', '2030-05-10 11:00:00')`
+		early    = `(1, 'impl-1', 'message', 'early', NULL, NULL, '2030-05-10 10:10:00')`
+		late     = `(1, 'impl-1', 'message', 'two
+lines', NULL, NULL, '2030-05-10 11:50:00')`
+		boss = `(1, 'arch-1', 'message', 'hurry', NULL, NULL, '2030-05-10 11:55:00')`
+	)
+	tests := []struct {
+		name     string
+		rows     []string
+		comment  string
+		age      time.Duration
+		sentBack int
+	}{
+		{name: "no comment", rows: []string{approved}},
+		{name: "comment", rows: []string{approved, early, late}, comment: "two lines", age: 10 * time.Minute},
+		{name: "comment from before a send-back", rows: []string{approved, early, done, back}, sentBack: 1},
+		{name: "architect's comment", rows: []string{approved, early, boss}, comment: "early", age: 110 * time.Minute},
+		{name: "sent back twice", rows: []string{approved, done, back, done, back}, sentBack: 2},
+		{name: "sent back, then a comment", rows: []string{approved, done, back, late}, comment: "two lines", age: 10 * time.Minute, sentBack: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			queries := []string{`INSERT INTO tickets (id, title, status, created_by) VALUES (1, 'work', 'IN_PROGRESS', 'arch-1')`}
+			for _, row := range tt.rows {
+				queries = append(queries, `INSERT INTO ticket_log (ticket_id, session_name, kind, body, from_state, to_state, created_at) VALUES `+row)
+			}
+			got := load(t, queries...).Work[0]
+			if got.Comment != tt.comment || got.CommentAge != tt.age || got.SentBack != tt.sentBack {
+				t.Errorf("comment %q aged %s, sent back %d; want %q, %s, %d",
+					got.Comment, got.CommentAge, got.SentBack, tt.comment, tt.age, tt.sentBack)
+			}
+		})
+	}
+}
+
+func TestLoadBlockedBy(t *testing.T) {
+	tests := []struct {
+		name, status string
+		want         []int64
+	}{
+		{"blocked", "DONE", []int64{1}},
+		{"unblocked", "VERIFIED", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := load(t,
+				`INSERT INTO tickets (id, title, status, created_by) VALUES (1, 'first', '`+tt.status+`', 'arch-1'), (2, 'next', 'TODO', 'arch-1')`,
+				`INSERT INTO ticket_dependencies (ticket_id, depends_on) VALUES (2, 1)`)
+			if got := d.Queue[0].BlockedBy; !slices.Equal(got, tt.want) {
+				t.Errorf("blocked by %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

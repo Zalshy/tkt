@@ -24,6 +24,7 @@ func TestStart(t *testing.T) {
 	}{
 		{name: "standard", wantStatus: "IN_PROGRESS", want: "You implement ticket #1"},
 		{name: "low", tier: "low", wantStatus: "IN_PROGRESS", want: `--session impl-1 advance 1 --note`},
+		{name: "milestones", wantStatus: "IN_PROGRESS", want: `--session impl-1 comment 1 "<one line>"`},
 		{name: "critical", tier: "critical", wantStatus: "PLANNING", want: "--session impl-1 plan 1 --file"},
 		{name: "planning again", status: "PLANNING", wantStatus: "PLANNING", want: "Write no code", wantNoChange: true},
 		{name: "in progress again", status: "IN_PROGRESS", wantStatus: "IN_PROGRESS", want: "You implement", wantNoChange: true},
@@ -79,6 +80,9 @@ func TestStart(t *testing.T) {
 				quoted := `--dir '` + strings.ReplaceAll(dir, "'", `'\''`) + `'`
 				if err != nil || strings.Count(out, "\n") != 3 || !strings.Contains(out, tc.want) || !strings.Contains(out, quoted) {
 					t.Fatalf("start = %q, %v; want three lines with %q and %q", out, err, tc.want, quoted)
+				}
+				if strings.Contains(out, " comment ") != (tc.wantStatus == "IN_PROGRESS") {
+					t.Errorf("comment asked for in %s: %q", tc.wantStatus, out)
 				}
 			}
 			if !strings.Contains(stderr.String(), tc.wantWarning) || (tc.wantWarning == "" && stderr.Len() > 0) {

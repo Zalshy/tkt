@@ -187,3 +187,65 @@ func TestAssignColors(t *testing.T) {
 		}
 	}
 }
+
+func TestProgressShown(t *testing.T) {
+	tests := []struct {
+		name          string
+		ticket        Ticket
+		want          string
+		bar           bool // the moving one
+		lanesShowNews bool
+	}{
+		{"silent", Ticket{InStep: 12 * time.Minute}, "NO NEWS 12M", false, true},
+		{"comment", Ticket{Comment: "tests pass", CommentAge: 3 * time.Minute}, "TESTS PASS", false, true},
+		{"sent back", Ticket{SentBack: 1}, "SENT BACK", false, true},
+		{"sent back twice", Ticket{SentBack: 2}, "SENT BACK 2", false, true},
+		{"sent back, then a comment", Ticket{SentBack: 2, Comment: "fixed", CommentAge: 3 * time.Minute}, "↩2 3M", false, true},
+		{"planning", Ticket{Status: models.StatusPlanning}, "PLANNING", true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tk := tt.ticket
+			tk.ID, tk.Title, tk.Architect, tk.Implementer = 1, "work", "arch-1", "impl-1"
+			if tk.Status == "" {
+				tk.Status = models.StatusInProgress
+			}
+			d := Data{Architects: []Architect{{Name: "arch-1"}}, Work: []Ticket{tk}}
+			// full, compact, columns and list
+			for _, size := range [][2]int{{180, 50}, {90, 24}, {100, 18}, {60, 18}} {
+				view := render(size[0], size[1], loadedMsg{data: d})
+				if tt.want != "PLANNING" && !strings.Contains(view, tt.want) {
+					t.Errorf("board %v: no %q in\n%s", size, tt.want, view)
+				}
+				if got := strings.Contains(view, "▊▊"); tt.bar && size[0] > 100 && !got || !tt.bar && got {
+					t.Errorf("board %v: bar = %v in\n%s", size, got, view)
+				}
+			}
+			lanes := strings.Join(renderLanes(150, 30, d), "\n")
+			if tt.lanesShowNews && !strings.Contains(lanes, tt.want) || strings.Contains(lanes, "▊▊") != tt.bar {
+				t.Errorf("lanes: want %q, bar %v in\n%s", tt.want, tt.bar, lanes)
+			}
+		})
+	}
+}
+
+func TestBlockedShownInNext(t *testing.T) {
+	tests := []struct {
+		name string
+		on   []int64
+		want bool
+	}{
+		{"blocked", []int64{7}, true},
+		{"unblocked", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := crew()
+			d.Queue = []Ticket{{ID: 9, Title: "queued", Status: models.StatusTodo, BlockedBy: tt.on}}
+			view := strings.Join(renderLanes(150, 60, d), "\n")
+			if !strings.Contains(view, "QUEUED") || strings.Contains(view, "BLOCKED BY #7") != tt.want {
+				t.Errorf("blocked mark wanted %v in\n%s", tt.want, view)
+			}
+		})
+	}
+}

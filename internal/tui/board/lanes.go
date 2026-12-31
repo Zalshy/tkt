@@ -251,7 +251,17 @@ func (l *lanesScreen) next(y int) {
 			l.put(l.ix+1, y, "NEXT", style{fg: mid, bold: true})
 		}
 		at := l.put(l.rx, y+i, fmt.Sprintf("#%d", t.ID), style{fg: green}) + 1
-		l.put(at, y+i, clip(strings.ToUpper(t.Title), l.rx+l.rw-at), style{fg: mid})
+		end := l.rx + l.rw
+		if len(t.BlockedBy) > 0 {
+			ids := make([]string, len(t.BlockedBy))
+			for k, id := range t.BlockedBy {
+				ids[k] = fmt.Sprintf("#%d", id)
+			}
+			mark := clip("BLOCKED BY "+strings.Join(ids, ", "), end-at)
+			l.right(end, y+i, mark, style{fg: amber})
+			end -= width(mark) + 1
+		}
+		l.put(at, y+i, clip(strings.ToUpper(t.Title), end-at), style{fg: mid})
 	}
 }
 
@@ -382,6 +392,10 @@ func (l *lanesScreen) ticket(y int, t Ticket, color string) {
 			state, light = "PLANNING", mix(color, .55)
 		}
 		at := l.put(x+2, y+2, state, style{fg: color, bg: fill}) + 1
+		if t.Status == models.StatusInProgress {
+			l.news(at, y+2, x+l.bw-2-at, t, fill)
+			return
+		}
 		l.light(at, y+2, x+l.bw-2-at, light, fill)
 	}
 }

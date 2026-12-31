@@ -48,6 +48,10 @@ type Ticket struct {
 	InReview          time.Duration
 	VerifiedBy        string
 	Steps             []Step // oldest first; the running one ends when loaded
+	Comment           string // the implementer's latest of the current work period
+	CommentAge        time.Duration
+	SentBack          int     // times sent back by review
+	BlockedBy         []int64 // dependencies that are not verified
 }
 
 // Step is the time a ticket spent planning, in work or in review.
@@ -69,8 +73,9 @@ type Event struct {
 // ticket is a Ticket with what is only needed while loading.
 type ticket struct {
 	Ticket
-	since time.Time // when the current step began
-	moved bool
+	since     time.Time // when the current step began
+	commented time.Time
+	moved     bool
 }
 
 func (t *ticket) spend(state models.Status, from, to time.Time) {
@@ -110,23 +115,35 @@ func Load(db *sql.DB, now time.Time) (Data, error) {
 	// Ended sessions get deleted, and their role with them: a move to DONE by a
 	// session with no row is taken to be the implementer's.
 	err = query(db, `
-		SELECT l.ticket_id, l.session_name, l.body, l.from_state, l.to_state, l.created_at,
+		SELECT l.ticket_id, l.session_name, l.kind, l.body,
+			COALESCE(l.from_state, ''), COALESCE(l.to_state, ''), l.created_at,
 			CASE WHEN s.name IS NULL AND l.to_state = 'DONE' THEN 'implementer' ELSE COALESCE(r.base_role, '') END
 		FROM ticket_log l
 		LEFT JOIN sessions s ON s.name = l.session_name
 		LEFT JOIN roles r ON r.name = s.role
-		WHERE l.kind = 'transition' AND l.deleted_at IS NULL
+		WHERE l.kind IN ('transition', 'message') AND l.deleted_at IS NULL
 		ORDER BY l.created_at, l.id`, func(scan func(...any) error) error {
 		var id int64
-		var by, body, base string
+		var by, kind, body, base string
 		var from, to models.Status
 		var at time.Time
-		if err := scan(&id, &by, &body, &from, &to, &at, &base); err != nil {
+		if err := scan(&id, &by, &kind, &body, &from, &to, &at, &base); err != nil {
 			return err
 		}
 		t := byID[id]
 		if t == nil {
 			return nil
+		}
+		if kind == "message" {
+			if models.Role(base) == models.RoleImplementer {
+				t.Comment, t.commented = strings.Join(strings.Fields(body), " "), at
+			}
+			return nil
+		}
+		// A transition begins a new work period.
+		t.Comment = ""
+		if from == models.StatusDone && to == models.StatusInProgress {
+			t.SentBack++
 		}
 		if name, ok := strings.CutPrefix(body, "started by "); ok && !t.moved {
 			t.Architect = name
@@ -196,10 +213,31 @@ func Load(db *sql.DB, now time.Time) (Data, error) {
 		return Data{}, fmt.Errorf("board.Load: names: %w", err)
 	}
 
+	err = query(db, `
+		SELECT td.ticket_id, td.depends_on FROM ticket_dependencies td
+		JOIN tickets dep ON dep.id = td.depends_on
+		WHERE dep.status != 'VERIFIED' AND dep.deleted_at IS NULL
+		ORDER BY td.depends_on`, func(scan func(...any) error) error {
+		var id, on int64
+		if err := scan(&id, &on); err != nil {
+			return err
+		}
+		if t := byID[id]; t != nil {
+			t.BlockedBy = append(t.BlockedBy, on)
+		}
+		return nil
+	})
+	if err != nil {
+		return Data{}, fmt.Errorf("board.Load: dependencies: %w", err)
+	}
+
 	// Sorted before the split, so that Verified comes out newest first.
 	slices.SortStableFunc(tickets, func(a, b *ticket) int { return b.since.Compare(a.since) })
 	for _, t := range tickets {
 		t.InStep = now.Sub(t.since)
+		if t.Comment != "" {
+			t.CommentAge = now.Sub(t.commented)
+		}
 		t.spend(t.Status, t.since, now)
 		t.ImplementerTokens = implementerTokens[t.Implementer]
 		switch t.Status {
