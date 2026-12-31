@@ -21,7 +21,7 @@ To watch a project live, `tkt board` shows the tickets and architects:
 `tkt timeline` shows when each step happened:
 
 <p align="center">
-  <img src="assets/tkt_timeline.gif" alt="tkt timeline showing when each step happened" width="100%"/>
+  <img src="assets/tkt_timeline.png" alt="tkt timeline showing when each step happened" width="100%"/>
 </p>
 
 All three are read-only and refresh by themselves.
