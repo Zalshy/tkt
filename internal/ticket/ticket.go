@@ -352,7 +352,7 @@ ORDER BY t.id
 }
 
 // IsReady returns true when ticketID has no unresolved dependencies — either it has none
-// at all, or every dependency is VERIFIED. Soft-deleted dependency tickets are treated as
+// at all, or every dependency is closed. Soft-deleted dependency tickets are treated as
 // resolved (orphaned edges are ignored). Returns (false, nil) if the ticket does not exist.
 func IsReady(ticketID int64, db *sql.DB) (bool, error) {
 	var count int

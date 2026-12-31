@@ -15,7 +15,7 @@ const (
 	StatusArchived   Status = "ARCHIVED"
 )
 
-// Closed reports whether s is a final state. A dependency in a closed state blocks nothing.
+// Closed reports whether no work is left on a ticket in s. A dependency in a closed state blocks nothing.
 func (s Status) Closed() bool {
 	return s == StatusVerified || s == StatusCanceled || s == StatusArchived
 }
