@@ -287,15 +287,21 @@ func TestLoadBlockedBy(t *testing.T) {
 		name, status string
 		want         []int64
 	}{
-		{"blocked", "DONE", []int64{1}},
-		{"unblocked", "VERIFIED", nil},
+		{"todo", "TODO", []int64{1}},
+		{"planning", "PLANNING", []int64{1}},
+		{"in progress", "IN_PROGRESS", []int64{1}},
+		{"done", "DONE", []int64{1}},
+		{"verified", "VERIFIED", nil},
+		{"canceled", "CANCELED", nil},
+		{"archived", "ARCHIVED", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			d := load(t,
 				`INSERT INTO tickets (id, title, status, created_by) VALUES (1, 'first', '`+tt.status+`', 'arch-1'), (2, 'next', 'TODO', 'arch-1')`,
 				`INSERT INTO ticket_dependencies (ticket_id, depends_on) VALUES (2, 1)`)
-			if got := d.Queue[0].BlockedBy; !slices.Equal(got, tt.want) {
+			next := d.Queue[len(d.Queue)-1] // a TODO dependency is queued before it
+			if got := next.BlockedBy; !slices.Equal(got, tt.want) {
 				t.Errorf("blocked by %v, want %v", got, tt.want)
 			}
 		})

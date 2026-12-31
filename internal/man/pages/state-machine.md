@@ -16,7 +16,7 @@ Natural transitions:
 - `IN_PROGRESS -> DONE`
 - `DONE -> VERIFIED`
 - `DONE -> IN_PROGRESS` (send back)
-- `VERIFIED -> ARCHIVED`
+- `VERIFIED -> ARCHIVED` and `CANCELED -> ARCHIVED`
 - `TODO`, `PLANNING`, `IN_PROGRESS -> CANCELED`, and `CANCELED -> TODO`
 
 Role/isolation rules:

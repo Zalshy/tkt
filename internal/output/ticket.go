@@ -37,8 +37,12 @@ func RenderDependencies(deps []models.Ticket) string {
 
 	blocked := 0
 	for _, d := range deps {
-		if d.Status == models.StatusVerified {
-			b.WriteString(fmt.Sprintf("  %s #%-4d %s\n", Colorize("✓", Green), d.ID, ColorStatus(d.Status)))
+		if d.Status.Closed() {
+			mark := Colorize("✓", Green)
+			if d.Status == models.StatusCanceled {
+				mark = Colorize("✕", Gray)
+			}
+			b.WriteString(fmt.Sprintf("  %s #%-4d %s\n", mark, d.ID, ColorStatus(d.Status)))
 		} else {
 			b.WriteString(fmt.Sprintf("  %s #%-4d %s    ← blocking\n", Colorize("○", Gray), d.ID, ColorStatus(d.Status)))
 			blocked++
