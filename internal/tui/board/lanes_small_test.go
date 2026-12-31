@@ -49,7 +49,7 @@ func TestSmallLanes(t *testing.T) {
 		want, not []string
 	}{
 		{name: "strip", w: 100, h: 16, data: shop(),
-			want: []string{" WORK ", "█ ARCHITECT-OPUS┬─  IMPL-41 ───█", "├─  IMPL-42 ┬──█ #42 ", "└──╎ #48 ", " 22M ", "▲ 39M", "IMPL-36", "0 IN QUEUE"},
+			want: []string{" WORK ", "█ ARCHITECT-OPUS┬─  IMPL-41 ───█", "├─  IMPL-42 ┬──█ #42 ", "└──╎ #48 ", " 22M ", "▲ 39M", "IMPL-37", "0 IN QUEUE"},
 			not:  []string{"●", "TOO SMALL"}},
 		{name: "tree", w: 60, h: 18, data: shop(),
 			want: []string{"VERIFIED 5", ":", "3 AGENTS", "├── ● IMPL-41", "40K TOKENS", "│     ╎ #48 ", "█ #37 EMAIL RECEIPTS", "+4 VERIFIED"}},
@@ -61,7 +61,7 @@ func TestSmallLanes(t *testing.T) {
 			not:  []string{"IMPL-37", "MORE", "IDLE"}},
 
 		{name: "big from 90x24", w: 90, h: 24, data: shop(), want: []string{"3 AGENTS", "1 TO REVIEW"}},
-		{name: "strip under 24 rows", w: 90, h: 23, data: shop(), want: []string{" AGENTS ", "#33 "}, not: []string{"TO REVIEW"}},
+		{name: "strip under 24 rows", w: 90, h: 23, data: shop(), want: []string{" AGENTS ", "#37 "}, not: []string{"TO REVIEW"}},
 		{name: "tree under 90 cells", w: 89, h: 24, data: shop(), want: []string{"● IMPL-41"}},
 		{name: "strip at 9 rows", w: 90, h: 9, data: shop(), want: []string{" AGENTS ", "#48 "}},
 		{name: "tiny at 8 rows", w: 90, h: 8, data: shop(), want: []string{"IMPL-42  #42 #48"}, not: []string{" AGENTS "}},

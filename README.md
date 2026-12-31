@@ -168,10 +168,16 @@ tkt stats --type feature --verified
 tkt stats --json
 ```
 
-## Upgrading to 0.8.0
+## Upgrading to 0.9.0
 
-- `tkt monitor` and `tkt monitor side` are gone. Use `tkt board`, `tkt lanes` or `tkt timeline`.
+- Lanes and Board: a ticket in work shows its agent's last comment and its age, or `NO NEWS`. It no longer shows a moving bar.
+- Lanes and Board: a ticket sent back by review says `SENT BACK`.
+- Lanes: `NEXT` lists up to three queued tickets and marks blocked ones with `BLOCKED BY #N`.
+- Lanes: verified tickets show for an hour only, to leave space for open ones.
+- Lanes: small windows count only agents with an open ticket.
+- The `tkt start` prompt asks agents to comment at milestones. Agents started with an older prompt show `NO NEWS` until they comment.
 - The database does not change from 0.7.0.
+- Coming from 0.7.0 or older: `tkt monitor` and `tkt monitor side` are gone. Use `tkt board`, `tkt lanes` or `tkt timeline`.
 - Coming from 0.6.0 or older:
   - The database is upgraded on first use. A copy is kept as `.tkt/db.sqlite.v<old version>.bak`.
   - All users of one project must update together.

@@ -25,4 +25,15 @@ These last two show only the architect seen last, with the number of active ones
 | Log | The last three moves |
 | Bottom line | The ticket that has waited longest for review |
 
-A dashed border means planning. Each session keeps its own colour; only a change in the active architects changes colours.
+A dashed border means planning.
+
+A `CODING` ticket shows what its implementer last said with [`tkt comment`](comment.md) since the
+current work period began, and how long ago. A send-back begins a new work period.
+
+| Ticket shows | Meaning |
+|---|---|
+| The comment and its age | `↩N` beside it counts the times review sent the ticket back |
+| `NO NEWS 12M` | No comment in the work period, which began that long ago |
+| `SENT BACK`, `SENT BACK 2` | Review sent it back once, or twice, and there is no comment since |
+
+Older tickets that became one line show none of this. Each session keeps its own colour; only a change in the active architects changes colours.
